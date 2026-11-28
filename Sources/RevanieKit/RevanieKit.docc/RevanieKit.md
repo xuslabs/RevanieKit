@@ -12,7 +12,17 @@ Revanie.configure(apiKey: "rv_pk_…")
 let pro = try await Revanie.shared.customerInfo().isActive("pro")
 ```
 
+New here? Start with <doc:GettingStarted>.
+
 ## Topics
+
+### Guides
+- <doc:GettingStarted>
+- <doc:BuildingAPaywall>
+- <doc:UsersAndIdentity>
+- <doc:TestingPurchases>
+- <doc:MigratingFromRevenueCat>
+- <doc:FAQ>
 
 ### Essentials
 - ``Revanie``

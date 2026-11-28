@@ -3,6 +3,15 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
+## [0.1.2] — 2026-11-28
+
+### Added
+- Guides in the DocC catalog: getting started, building a paywall, users and identity, testing purchases, migrating
+  from RevenueCat, FAQ.
+
+### Fixed
+- `Revanie.version` (sent as `X-Revanie-SDK`) reported 0.1.0 in 0.1.1.
+
 ## [0.1.1] — 2026-11-28
 
 ### Changed

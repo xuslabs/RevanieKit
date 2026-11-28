@@ -10,7 +10,7 @@ import StoreKit
 /// if try await Revanie.shared.customerInfo().isActive("pro") { … }
 /// ```
 public final class Revanie: Sendable {
-    public static let version = "0.1.0"
+    public static let version = "0.1.2"
 
     /// Who finishes StoreKit transactions. `.myApp` (observer mode) lets Revanie run next to your own purchase code or
     /// another SDK: Revanie records every transaction but never finishes one.

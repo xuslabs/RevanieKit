@@ -1,0 +1,115 @@
+# Migrating from RevenueCat
+
+Move an app from RevenueCat's Purchases SDK to RevanieKit without losing a subscriber, running both side by side
+first.
+
+## Overview
+
+RevanieKit follows the same model as RevenueCat: customers with app user IDs, entitlements and offerings with packages.
+Most code changes are renames. The safe path is to run RevanieKit in observer mode next to RevenueCat for one
+release, check that both agree, then remove RevenueCat.
+
+### What carries over, and what doesn't
+
+RevanieKit covers configuring, customer info and its live stream, entitlements, offerings and packages with metadata,
+purchasing, restore and sync, log in and log out, attributes, and observer mode.
+
+It doesn't have these RevenueCat features yet:
+
+- RevenueCatUI paywalls and Customer Center. Build your own paywall; see <doc:BuildingAPaywall>.
+- Android, web billing and Stripe. RevanieKit is Apple-only for now.
+- Experiments and targeting.
+- Promotional entitlements granted from a dashboard.
+- Integrations: webhooks to your server, attribution partners.
+
+If you depend on one of these, keep RevenueCat for now.
+
+### API mapping
+
+| RevenueCat | RevanieKit |
+|---|---|
+| `Purchases.configure(withAPIKey:)` | ``Revanie/configure(apiKey:appUserID:purchasesCompletedBy:)`` |
+| `Purchases.configure(withAPIKey:appUserID:)` | `Revanie.configure(apiKey:appUserID:)` |
+| `Purchases.shared` | ``Revanie/shared`` |
+| `try await Purchases.shared.customerInfo()` | `try await Revanie.shared.customerInfo()` |
+| `customerInfo.entitlements["pro"]?.isActive == true` | `info.isActive("pro")` |
+| `customerInfo.entitlements.active` | ``CustomerInfo/activeEntitlements`` |
+| `Purchases.shared.customerInfoStream` | ``Revanie/customerInfoUpdates`` |
+| `try await Purchases.shared.offerings()` | ``Revanie/offerings()`` |
+| `offerings.current?.availablePackages` | `offerings.current?.packages` |
+| `offering.package(identifier:)` / `offering.annual` | `offering.package("annual")` |
+| `package.storeProduct` | ``Package/product`` (StoreKit 2's `Product`) |
+| `offering.metadata` | ``Offering/metadata`` (`[String: String]`) |
+| `try await Purchases.shared.purchase(package:)` → `(transaction, customerInfo, userCancelled)` | ``Revanie/purchase(_:)`` → ``PurchaseResult`` |
+| `restorePurchases()` | ``Revanie/restorePurchases()`` |
+| `syncPurchases()` | ``Revanie/syncPurchases()`` |
+| `logIn(_:)` → `(customerInfo, created)` | ``Revanie/logIn(_:)`` → ``CustomerInfo`` |
+| `logOut()` | ``Revanie/logOut()`` |
+| `Purchases.shared.attribution.setAttributes(_:)` | ``Revanie/setAttributes(_:)`` |
+| `purchasesAreCompletedBy: .myApp` | `purchasesCompletedBy: .myApp` |
+| `PurchasesDelegate.receivedUpdated` | `for await info in await Revanie.shared.customerInfoUpdates` |
+
+Purchase results change shape. RevenueCat returns `userCancelled` and throws for pending purchases. RevanieKit returns
+`.cancelled` and `.pending` as ordinary cases.
+
+### Step 1: Recreate the catalog in Revanie
+
+In the Revanie app's SDK screen, recreate your entitlements and offerings with the **same identifiers** as in RevenueCat
+(`pro`, `default`, `$rc_annual` → any identifier you like, e.g. `annual`). Keep the product IDs exactly as they are in
+App Store Connect. Copy any offering metadata.
+
+### Step 2: Get your history into Revanie
+
+Revanie reads sales from App Store Server Notifications. App Store Connect has one notification URL per environment,
+and it probably points at RevenueCat. Two options:
+
+- **Point it at Revanie and forward to RevenueCat** (recommended while comparing). Revanie can pass every notification
+  on, unchanged, to the URL you used before. Write to support@revanie.app with your RevenueCat notification URL and
+  the app, then switch App Store Connect to your Revanie URL. Both services keep receiving everything.
+- **Switch it at the end.** RevenueCat keeps the notifications until you remove it; Revanie fills in from the devices
+  in the meantime.
+
+To bring in the past, add an App Store Server API key in the Revanie app (Settings › Apple key). Revanie then imports the
+last 180 days of notification history.
+
+### Step 3: Ship both, with RevanieKit observing
+
+Keep RevenueCat in charge of purchases and add RevanieKit in observer mode. It records every transaction and never
+finishes one:
+
+```swift
+Purchases.configure(withAPIKey: "appl_…", appUserID: user?.id)
+Revanie.configure(apiKey: "rv_pk_…", appUserID: user?.id, purchasesCompletedBy: .myApp)
+```
+
+Use the same app user IDs in both. If your users are anonymous in RevenueCat (`$RCAnonymousID:…`), let RevanieKit make
+its own anonymous IDs. The purchases themselves link customers up.
+
+Once per install, send what StoreKit already knows on the device, so existing subscribers show up with their
+entitlements:
+
+```swift
+if !UserDefaults.standard.bool(forKey: "revanieSynced") {
+    _ = try? await Revanie.shared.syncPurchases()
+    UserDefaults.standard.set(true, forKey: "revanieSynced")
+}
+```
+
+``Revanie/syncPurchases()`` doesn't prompt the customer. Mirror your sign-in and sign-out calls to both SDKs.
+
+### Step 4: Compare
+
+For a while, compare `customerInfo.entitlements["pro"]?.isActive` from RevenueCat with `info.isActive("pro")` from
+RevanieKit (logging both is enough), and compare revenue in both dashboards. Small differences in revenue are
+expected. Revanie shows proceeds after Apple's commission and VAT, using Apple's own rules per storefront.
+
+### Step 5: Switch over
+
+In the next release:
+
+1. Remove the Purchases SDK and replace the calls using the mapping above.
+2. Drop `purchasesCompletedBy: .myApp`, so RevanieKit finishes transactions.
+3. Keep the one-time `syncPurchases()` for users updating from the old version.
+4. If you were forwarding, once nobody runs the old version, ask us to stop forwarding to RevenueCat.
+
+Subscribers notice nothing. Their subscriptions live with Apple, not with either SDK.

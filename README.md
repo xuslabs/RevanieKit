@@ -41,7 +41,7 @@ offerings for Apple apps, with every customer visible in the Revanie app on your
 
 **Package.swift**
 ```swift
-.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.1.0")
+.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.1.2")
 ```
 
 ## Setting up in Revanie
@@ -131,9 +131,17 @@ RevanieKit ships a privacy manifest (`PrivacyInfo.xcprivacy`): no tracking, no t
 transactions, your app user id and any attributes you set — nothing else. No IDFA, no device fingerprinting.
 Declare *Purchase History* and *User ID* (App Functionality, linked, not tracking) in your App Store privacy label.
 
-## Documentation
+## Guides
 
-DocC reference: build it in Xcode (Product › Build Documentation) or read it on the Swift Package Index.
+- [Getting started](Sources/RevanieKit/RevanieKit.docc/GettingStarted.md): set up in Revanie, configure, check an entitlement
+- [Building a paywall](Sources/RevanieKit/RevanieKit.docc/BuildingAPaywall.md): offerings, purchase outcomes, a complete SwiftUI paywall
+- [Users and identity](Sources/RevanieKit/RevanieKit.docc/UsersAndIdentity.md): anonymous users, `logIn`, attributes, deleting a user
+- [Testing purchases](Sources/RevanieKit/RevanieKit.docc/TestingPurchases.md): Xcode StoreKit files, sandbox, TestFlight
+- [Migrating from RevenueCat](Sources/RevanieKit/RevanieKit.docc/MigratingFromRevenueCat.md): API mapping and a side-by-side switch
+- [FAQ](Sources/RevanieKit/RevanieKit.docc/FAQ.md)
+
+The same guides and the full API reference are in the DocC catalog: build it in Xcode (Product › Build Documentation)
+or read it on the Swift Package Index.
 
 ## Security
 
