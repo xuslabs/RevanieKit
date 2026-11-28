@@ -74,7 +74,8 @@ public final class Revanie: Sendable {
     public var customerInfoUpdates: AsyncStream<CustomerInfo> { get async { await engine.updates() } }
 
     /// The offerings set up in Revanie, with their StoreKit products loaded. Packages whose product StoreKit doesn't know
-    /// (not yet approved, wrong id) are left out.
+    /// (not yet approved, wrong id) are left out. While an A/B test runs in Revanie, `current` is this customer's side;
+    /// the same customer always gets the same side.
     public func offerings() async throws -> Offerings { try await engine.offerings() }
 
     public func purchase(_ package: Package) async throws -> PurchaseResult { try await engine.purchase(package.product) }
@@ -184,7 +185,7 @@ actor Engine {
     // MARK: offerings
 
     func offerings() async throws -> Offerings {
-        let doc = try await api.offerings()
+        let doc = try await api.offerings(for: appUserID)
         let ids = Set(doc.offerings.flatMap { $0.packages.map(\.productId) })
         let products = Dictionary(uniqueKeysWithValues: try await Product.products(for: ids).map { ($0.id, $0) })
         var all: [String: Offering] = [:]
@@ -192,7 +193,30 @@ actor Engine {
             let packages = o.packages.compactMap { p in products[p.productId].map { Package(identifier: p.identifier, offeringIdentifier: o.identifier, product: $0) } }
             all[o.identifier] = Offering(identifier: o.identifier, name: o.name, metadata: (o.metadata ?? [:]).mapValues(\.text), packages: packages)
         }
+        reportProducts(Array(products.values))
         return Offerings(current: doc.current.flatMap { all[$0] }, all: all)
+    }
+
+    /// Tells Revanie the products' names and prices, in the background, only when they changed since the last time
+    /// (so the developer sees real names and prices; nothing here is used to decide access).
+    private func reportProducts(_ products: [Product]) {
+        guard !products.isEmpty else { return }
+        let list: [[String: String]] = products.sorted { $0.id < $1.id }.map { p in
+            var d = ["id": p.id, "name": p.displayName, "displayPrice": p.displayPrice, "price": "\(p.price)", "currency": p.priceFormatStyle.currencyCode]
+            if let s = p.subscription?.subscriptionPeriod {
+                let unit: String = switch s.unit { case .day: "D"; case .week: "W"; case .month: "M"; case .year: "Y"; @unknown default: "D" }
+                d["period"] = "P\(s.value)\(unit)"
+            }
+            return d
+        }
+        let key = list.map { "\($0["id"] ?? "")=\($0["name"] ?? "")|\($0["displayPrice"] ?? "")" }.joined(separator: ";")
+        guard defaults.string(forKey: "reportedProducts") != key else { return }
+        Task(priority: .utility) { [weak self] in await self?.sendProducts(list, key: key) }
+    }
+
+    private func sendProducts(_ list: [[String: String]], key: String) async {
+        let storefront = await Storefront.current?.countryCode
+        if (try? await api.reportProducts(list, storefront: storefront)) != nil { defaults.set(key, forKey: "reportedProducts") }
     }
 
     // MARK: purchases

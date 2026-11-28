@@ -31,6 +31,13 @@ let title = offerings.current?.metadata["title"] ?? "Go Pro"
 let highlighted = offerings.current?.metadata["highlight"] ?? "annual"
 ```
 
+### A/B tests
+
+Start an A/B test between two offerings in the Revanie app (the app's SDK screen › Offerings). Nothing changes in your
+code: while the test runs, ``Offerings/current`` is the customer's side, and the same customer always gets the same
+side, on every device where they use the same app user ID. Revanie counts trials, buyers and proceeds per side; when you
+end the test you can put the winner live for everyone.
+
 To show a specific offering instead of the current one, for example a winback screen, use its identifier:
 `offerings["winback"]`.
 

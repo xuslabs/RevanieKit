@@ -34,13 +34,21 @@ struct API: Sendable {
         try await signedCall("POST", "sdk/v1/customers/\(escape(current))/login", body: ["newAppUserID": next])
     }
 
-    func offerings() async throws -> OfferingsDoc {
-        try await signedCall("GET", "sdk/v1/offerings", body: nil)
+    /// The offerings as this customer should see them: with an A/B test running, their side is `current`.
+    func offerings(for appUserID: String) async throws -> OfferingsDoc {
+        try await signedCall("GET", "sdk/v1/customers/\(escape(appUserID))/offerings", body: nil)
     }
 
     func setAttributes(_ attributes: [String: String?], for appUserID: String) async throws {
         let body = attributes.mapValues { $0 as Any? ?? NSNull() }
         _ = try await raw("POST", "sdk/v1/customers/\(escape(appUserID))/attributes", body: ["attributes": body], nonce: nil)
+    }
+
+    /// What the app's products are called and cost, as StoreKit loaded them, so the developer sees them in Revanie.
+    func reportProducts(_ products: [[String: String]], storefront: String?) async throws {
+        var body: [String: Any] = ["products": products]
+        if let storefront { body["storefront"] = storefront }
+        _ = try await raw("POST", "sdk/v1/products", body: body, nonce: nil)
     }
 
     // MARK: -

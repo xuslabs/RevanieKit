@@ -6,6 +6,9 @@ project uses [Semantic Versioning](https://semver.org).
 ## [0.1.2] — 2026-11-28
 
 ### Added
+- A/B tests: `offerings()` asks Revanie for this customer's offerings, so a running test's side comes back as `current`.
+- `offerings()` tells Revanie the products' names and prices as StoreKit loaded them (only when they change), so the
+  developer sees real names and prices in the Revanie app.
 - Guides in the DocC catalog: getting started, building a paywall, users and identity, testing purchases, migrating
   from RevenueCat, FAQ.
 

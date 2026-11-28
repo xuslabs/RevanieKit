@@ -18,7 +18,7 @@ It doesn't have these RevenueCat features yet:
 
 - RevenueCatUI paywalls and Customer Center. Build your own paywall; see <doc:BuildingAPaywall>.
 - Android, web billing and Stripe. RevanieKit is Apple-only for now.
-- Experiments and targeting.
+- Targeting (different offerings by country or audience). A/B tests between two offerings are supported.
 - Promotional entitlements granted from a dashboard.
 - Integrations: webhooks to your server, attribution partners.
 
@@ -64,8 +64,10 @@ Revanie reads sales from App Store Server Notifications. App Store Connect has o
 and it probably points at RevenueCat. Two options:
 
 - **Point it at Revanie and forward to RevenueCat** (recommended while comparing). Revanie can pass every notification
-  on, unchanged, to the URL you used before. Write to support@revanie.app with your RevenueCat notification URL and
-  the app, then switch App Store Connect to your Revanie URL. Both services keep receiving everything.
+  on, unchanged, to the URL you used before. First copy the URL App Store Connect shows today (your RevenueCat URL).
+  In the Revanie app, open Settings › Apps › your app › **Forward notifications**, paste it and tap Save. Then switch
+  App Store Connect to your Revanie URL, in both Production and Sandbox. Both services keep receiving everything.
+  The forward URL must be https on the standard port; tap **Turn off** when you remove RevenueCat.
 - **Switch it at the end.** RevenueCat keeps the notifications until you remove it; Revanie fills in from the devices
   in the meantime.
 
