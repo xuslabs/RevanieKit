@@ -113,6 +113,7 @@ private final class Holder: @unchecked Sendable {
 actor Engine {
     static let anonPrefix = "$rv_anon_"
     private let api: API
+    private var sendingProducts: String?   // the product list being reported right now, so quick repeats don't send it again
     private let completedBy: Revanie.PurchasesCompletedBy
     private let defaults: UserDefaults
     private(set) var appUserID: String
@@ -210,13 +211,15 @@ actor Engine {
             return d
         }
         let key = list.map { "\($0["id"] ?? "")=\($0["name"] ?? "")|\($0["displayPrice"] ?? "")" }.joined(separator: ";")
-        guard defaults.string(forKey: "reportedProducts") != key else { return }
+        guard defaults.string(forKey: "reportedProducts") != key, sendingProducts != key else { return }
+        sendingProducts = key
         Task(priority: .utility) { [weak self] in await self?.sendProducts(list, key: key) }
     }
 
     private func sendProducts(_ list: [[String: String]], key: String) async {
         let storefront = await Storefront.current?.countryCode
         if (try? await api.reportProducts(list, storefront: storefront)) != nil { defaults.set(key, forKey: "reportedProducts") }
+        sendingProducts = nil
     }
 
     // MARK: purchases

@@ -13,6 +13,7 @@ project uses [Semantic Versioning](https://semver.org).
   from RevenueCat, FAQ.
 
 ### Fixed
+- Quick repeated `offerings()` calls no longer report the same product list more than once.
 - `Revanie.version` (sent as `X-Revanie-SDK`) reported 0.1.0 in 0.1.1.
 
 ## [0.1.1] — 2026-11-28
