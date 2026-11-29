@@ -11,7 +11,7 @@ RevanieKit when you want entitlements per user, remotely configured paywalls and
 
 ### What does it cost?
 
-SDK mode is part of Revanie Studio. Revanie takes no share of your revenue and doesn't charge per tracked dollar. Once
+SDK mode is part of Revanie Pro and Studio (A/B tests are Studio's). Revanie takes no share of your revenue and doesn't charge per tracked dollar. Once
 an app has an SDK key, the key keeps working even if your plan changes later.
 
 ### Is the API key a secret?

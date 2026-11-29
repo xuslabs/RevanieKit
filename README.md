@@ -22,7 +22,7 @@ offerings for Apple apps, with every customer visible in the Revanie app on your
 - **Never loses a sale.** A transaction is finished only after Revanie has it; offline, the last signed answer stands.
 - **Starts without it.** Revanie works SDK-free from App Store Server Notifications; adding RevanieKit later keeps the
   same history — no migration.
-- **No share of your revenue.** SDK mode is part of Revanie Studio.
+- **No share of your revenue.** SDK mode is part of Revanie Pro and Studio.
 
 ## Requirements
 

@@ -112,6 +112,6 @@ In the next release:
 1. Remove the Purchases SDK and replace the calls using the mapping above.
 2. Drop `purchasesCompletedBy: .myApp`, so RevanieKit finishes transactions.
 3. Keep the one-time `syncPurchases()` for users updating from the old version.
-4. If you were forwarding, once nobody runs the old version, ask us to stop forwarding to RevenueCat.
+4. If you were forwarding, once nobody runs the old version, open **Forward notifications** and tap **Turn off**.
 
 Subscribers notice nothing. Their subscriptions live with Apple, not with either SDK.
