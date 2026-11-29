@@ -63,13 +63,14 @@ App Store Connect. Copy any offering metadata.
 Revanie reads sales from App Store Server Notifications. App Store Connect has one notification URL per environment,
 and it probably points at RevenueCat. Two options:
 
-- **Point it at Revanie and forward to RevenueCat** (recommended while comparing). Revanie can pass every notification
-  on, unchanged, to the URL you used before. First copy the URL App Store Connect shows today (your RevenueCat URL).
-  In the Revanie app, open Settings › Apps › your app › **Forward notifications**, paste it and tap Save. Then switch
+- **Point it at Revanie and forward to RevenueCat** (recommended while comparing; forwarding is part of Studio).
+  Revanie can pass every notification on, unchanged, to the URL you used before. First copy the URL App Store Connect
+  shows today (your RevenueCat URL). In the Revanie app, open your app (the app picker on Overview) ›
+  **Forward notifications**, paste it and tap Save. Then switch
   App Store Connect to your Revanie URL, in both Production and Sandbox. Both services keep receiving everything.
   The forward URL must be https on the standard port; tap **Turn off** when you remove RevenueCat.
-- **Switch it at the end.** RevenueCat keeps the notifications until you remove it; Revanie fills in from the devices
-  in the meantime.
+- **Switch it at the end** (any plan). RevenueCat keeps the notifications until you remove it; Revanie fills in from
+  the devices in the meantime.
 
 To bring in the past, add an App Store Server API key in the Revanie app (Settings › Apple key). Revanie then imports the
 last 180 days of notification history.
