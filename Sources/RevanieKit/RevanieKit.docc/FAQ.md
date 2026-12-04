@@ -11,8 +11,11 @@ RevanieKit when you want entitlements per user, remotely configured paywalls and
 
 ### What does it cost?
 
-SDK mode is part of Revanie Pro and Studio (A/B tests are Studio's). Revanie takes no share of your revenue and doesn't charge per tracked dollar. Once
-an app has an SDK key, the key keeps working even if your plan changes later.
+Revanie is free until your apps earn $10,000 a month (what your customers paid over the last 30 days, in US dollars),
+with every feature: SDK mode, A/B tests, refund answers and forwarding. Past that, Growth covers up to $50,000 a month and
+Scale has no limit, each at a flat price. Revanie never takes a share of your revenue. If your revenue outgrows your plan
+and you don't move up, RevanieKit keeps answering your users with what is saved; only editing offerings and entitlements
+waits for the plan.
 
 ### Is the API key a secret?
 

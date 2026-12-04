@@ -22,7 +22,8 @@ offerings for Apple apps, with every customer visible in the Revanie app on your
 - **Never loses a sale.** A transaction is finished only after Revanie has it; offline, the last signed answer stands.
 - **Starts without it.** Revanie works SDK-free from App Store Server Notifications; adding RevanieKit later keeps the
   same history — no migration.
-- **No share of your revenue.** SDK mode is part of Revanie Pro and Studio.
+- **No share of your revenue.** Free until your apps earn $10,000 a month, with every feature; past that, a flat price
+  (Growth to $50,000, Scale with no limit).
 
 ## Requirements
 

@@ -10,8 +10,8 @@ Notifications without it; RevanieKit adds what only a client can: who bought (yo
 what they are entitled to right now, and which products the paywall shows, all changeable from the Revanie app without
 an app update.
 
-SDK mode is part of Revanie Pro and Studio (A/B tests are Studio's). Once an SDK key exists, it keeps working even if the plan changes later. A lapsed
-plan never breaks a shipped app.
+SDK mode is in every Revanie plan, free until your apps earn $10,000 a month. Once an SDK key exists, it keeps working
+whatever happens to the plan: a lapsed plan never breaks a shipped app.
 
 ### 1. Set the app up in Revanie
 
