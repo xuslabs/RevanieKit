@@ -120,4 +120,27 @@ let serverInfo = """
         #expect(await engine.appUserID.hasPrefix("$rv_anon_"))
         UserDefaults().removePersistentDomain(forName: suite)
     }
+
+    @Test func recordPurchaseSendsTheAppsOwnPurchaseForThisCustomer() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        nonisolated(unsafe) var posted: (path: String, body: [String: Any])?
+        Stub.handler = { req in
+            if req.httpMethod == "POST" {
+                let body = req.httpBody ?? req.httpBodyStream.map { s in
+                    s.open(); defer { s.close() }
+                    var d = Data(); var buf = [UInt8](repeating: 0, count: 4096)
+                    while s.hasBytesAvailable { let n = s.read(&buf, maxLength: buf.count); if n <= 0 { break }; d.append(buf, count: n) }
+                    return d
+                } ?? Data()
+                posted = (req.url!.path, (try JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:])
+            }
+            return (200, Data(serverInfo.utf8), true)
+        }
+        let engine = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        let info = try await engine.record(jws: "header.payload.signature")
+        #expect(info.isActive("pro"))
+        #expect(posted?.path == "/sdk/v1/customers/alice/transactions")
+        #expect(posted?.body["transactions"] as? [String] == ["header.payload.signature"])
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
 }

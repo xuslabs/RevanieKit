@@ -59,8 +59,9 @@ one, so your code stays in charge. This is also how you migrate (see <doc:Migrat
 
 ### Which purchases does RevanieKit see?
 
-Everything StoreKit 2 delivers to the app: purchases made through ``Revanie/purchase(_:)`` or your own code, renewals,
-Ask to Buy approvals, offer codes, refunds and revocations. Events that happen while the app is
+Everything StoreKit 2 delivers to the app: purchases made through ``Revanie/purchase(_:)``, renewals, Ask to Buy
+approvals, offer codes, refunds and revocations. A purchase your own code makes with `product.purchase()` comes back
+only to your code, so in observer mode pass it to `recordPurchase(_:)` before you finish it. Events that happen while the app is
 closed reach Revanie through the notification URL.
 
 ### Does RevanieKit collect personal data or track users?

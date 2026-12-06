@@ -42,7 +42,7 @@ offerings for Apple apps, with every customer visible in the Revanie app on your
 
 **Package.swift**
 ```swift
-.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.1.2")
+.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.1.3")
 ```
 
 ## Setting up in Revanie
@@ -102,6 +102,19 @@ try await Revanie.shared.setAttributes(["plan_source": "onboarding"])
 Revanie.configure(apiKey: "rv_pk_…", purchasesCompletedBy: .myApp)
 ```
 Revanie records every transaction and never finishes one, so your code (or another SDK) stays in charge while you compare.
+StoreKit hands a purchase your own code makes straight back to that code, so tell Revanie about it before you finish it:
+
+```swift
+let result = try await product.purchase(options: [.appAccountToken(token)])
+if case .success(.verified(let transaction)) = result {
+    try? await Revanie.shared.recordPurchase(result)   // never finishes it
+    await transaction.finish()
+}
+```
+
+Renewals and refunds of that purchase then reach the same customer through the notification URL, by its original
+transaction, whatever `appAccountToken` your code put on it. Call `syncPurchases()` once to bring in purchases made
+before RevanieKit.
 
 ## Testing in Xcode
 

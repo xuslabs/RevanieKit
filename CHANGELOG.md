@@ -3,6 +3,16 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
+## [0.1.3] — 2026-12-07
+
+### Added
+- `recordPurchase(_:)` for observer mode (`purchasesCompletedBy: .myApp`): a purchase made by the app's own
+  `product.purchase()` is returned only to that code, never through `Transaction.updates`, so the app passes it to
+  Revanie before finishing it. Revanie never finishes it.
+
+### Fixed
+- The FAQ said RevanieKit sees purchases made by your own code on its own; it needs `recordPurchase(_:)`.
+
 ## [0.1.2] — 2026-11-28
 
 ### Added

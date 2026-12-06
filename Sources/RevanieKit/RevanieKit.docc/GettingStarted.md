@@ -36,7 +36,7 @@ In Xcode: **File › Add Package Dependencies…** and enter `https://github.com
 Or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.1.2")
+.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.1.3")
 ```
 
 RevanieKit has no dependencies. It needs iOS 15, macOS 12, tvOS 15, watchOS 8 or visionOS 1, and Swift 6 (Xcode 16).

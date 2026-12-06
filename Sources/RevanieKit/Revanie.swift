@@ -10,7 +10,7 @@ import StoreKit
 /// if try await Revanie.shared.customerInfo().isActive("pro") { … }
 /// ```
 public final class Revanie: Sendable {
-    public static let version = "0.1.2"
+    public static let version = "0.1.3"
 
     /// Who finishes StoreKit transactions. `.myApp` (observer mode) lets Revanie run next to your own purchase code or
     /// another SDK: Revanie records every transaction but never finishes one.
@@ -80,6 +80,23 @@ public final class Revanie: Sendable {
 
     public func purchase(_ package: Package) async throws -> PurchaseResult { try await engine.purchase(package.product) }
     public func purchase(product: Product) async throws -> PurchaseResult { try await engine.purchase(product) }
+
+    /// Observer mode (`.myApp`): tells Revanie about a purchase your own code made with `product.purchase()`. StoreKit hands
+    /// that result straight back to your code, not through `Transaction.updates`, so RevanieKit can't see it otherwise.
+    /// Call it right after `.success(.verified)` and before you finish the transaction; Revanie never finishes it.
+    /// Returns `nil` for a cancelled or pending purchase (a pending one arrives later through `Transaction.updates`).
+    @discardableResult
+    public func recordPurchase(_ result: Product.PurchaseResult) async throws -> CustomerInfo? {
+        guard case .success(let verification) = result else { return nil }
+        return try await recordPurchase(verification)
+    }
+
+    /// The same, for the verification result your code already unwrapped.
+    @discardableResult
+    public func recordPurchase(_ verification: VerificationResult<StoreKit.Transaction>) async throws -> CustomerInfo {
+        guard case .verified = verification else { throw RevanieError.unverifiedTransaction }
+        return try await engine.record(jws: verification.jwsRepresentation)
+    }
 
     /// Asks the App Store for every purchase of this Apple account (it may ask the user to sign in), then tells Revanie.
     /// Call only from a "Restore purchases" button.
@@ -251,6 +268,9 @@ actor Engine {
             // left unfinished: StoreKit hands it back through `unfinished` on the next launch
         }
     }
+
+    /// A purchase the app's own code made (observer mode): sent, never finished here.
+    func record(jws: String) async throws -> CustomerInfo { try await send([jws]) }
 
     private func send(_ jws: [String]) async throws -> CustomerInfo {
         let info = try await api.post(transactions: jws, for: appUserID)
