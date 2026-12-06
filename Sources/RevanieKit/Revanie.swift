@@ -10,7 +10,7 @@ import StoreKit
 /// if try await Revanie.shared.customerInfo().isActive("pro") { … }
 /// ```
 public final class Revanie: Sendable {
-    public static let version = "0.1.4"
+    public static let version = "0.1.5"
 
     /// Who finishes StoreKit transactions. `.myApp` (observer mode) lets Revanie run next to your own purchase code or
     /// another SDK: Revanie records every transaction but never finishes one.
@@ -285,11 +285,12 @@ actor Engine {
         }
     }
 
-    /// Sends what `record` couldn't. One that Revanie refuses (a 4xx: it will never be accepted) is dropped.
+    /// Sends what `record` couldn't. One whose transaction Revanie refuses for good (400, 409, 410, 422) is dropped; a key
+    /// problem (401, 403, 404) or anything else keeps it for the next launch, since the purchase itself is fine.
     func resendRecorded() async {
         for jws in defaults.stringArray(forKey: "pendingRecorded") ?? [] {
-            do { _ = try await send([jws]) } catch RevanieError.server(let status, _) where (400..<500).contains(status) && status != 429 {
-            } catch { return }      // offline or Revanie busy: keep the rest for next time
+            do { _ = try await send([jws]) } catch RevanieError.server(let status, _) where [400, 409, 410, 422].contains(status) {
+            } catch { return }      // offline, Revanie busy, or the key not accepted right now: keep the rest for next time
             let left = (defaults.stringArray(forKey: "pendingRecorded") ?? []).filter { $0 != jws }
             defaults.set(left, forKey: "pendingRecorded")
         }

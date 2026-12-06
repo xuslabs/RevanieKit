@@ -171,6 +171,12 @@ let serverInfo = """
         #expect(sent == 1)
         #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "pendingRecorded") == [])
 
+        // a key problem keeps it: the purchase itself is fine
+        UserDefaults(suiteName: suite)?.set(["good.jws.x"], forKey: "pendingRecorded")
+        Stub.handler = { _ in (401, Data(#"{"error":"unauthorized"}"#.utf8), false) }
+        await next.resendRecorded()
+        #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "pendingRecorded") == ["good.jws.x"])
+
         // one Revanie will never accept is dropped, not retried forever
         UserDefaults(suiteName: suite)?.set(["bad.jws.x"], forKey: "pendingRecorded")
         Stub.handler = { _ in (400, Data(#"{"error":"invalid_transaction"}"#.utf8), false) }

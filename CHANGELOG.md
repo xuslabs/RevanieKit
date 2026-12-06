@@ -3,6 +3,12 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
+## [0.1.5] — 2026-12-07
+
+### Fixed
+- A purchase waiting to be resent is no longer dropped when the API key isn't accepted (401, 403, 404): only a
+  transaction Revanie refuses for good (400, 409, 410, 422) is dropped.
+
 ## [0.1.4] — 2026-12-07
 
 ### Added
