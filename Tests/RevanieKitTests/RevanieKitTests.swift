@@ -143,4 +143,39 @@ let serverInfo = """
         #expect(posted?.body["transactions"] as? [String] == ["header.payload.signature"])
         UserDefaults().removePersistentDomain(forName: suite)
     }
+
+    @Test func periodTypesNewerThanThisVersionReadAsNormal() throws {
+        func decode(_ v: String) throws -> EntitlementInfo.PeriodType {
+            let json = serverInfo.replacingOccurrences(of: "\"periodType\":\"trial\"", with: "\"periodType\":\"\(v)\"")
+            return try JSONDecoder().decode(CustomerInfo.self, from: Data(json.utf8)).entitlements["pro"]!.periodType
+        }
+        #expect(try decode("trial") == .trial)
+        #expect(try decode("intro") == .intro)
+        #expect(try decode("something_new") == .normal)
+    }
+
+    @Test func aRecordedPurchaseThatCantBeSentIsSentAtTheNextLaunch() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        Stub.handler = { _ in throw URLError(.notConnectedToInternet) }
+        let engine = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await #expect(throws: RevanieError.self) { try await engine.record(jws: "a.b.c") }
+        #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "pendingRecorded") == ["a.b.c"])
+
+        nonisolated(unsafe) var sent = 0
+        Stub.handler = { req in
+            if req.httpMethod == "POST" { sent += 1 }
+            return (200, Data(serverInfo.utf8), true)
+        }
+        let next = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await next.resendRecorded()
+        #expect(sent == 1)
+        #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "pendingRecorded") == [])
+
+        // one Revanie will never accept is dropped, not retried forever
+        UserDefaults(suiteName: suite)?.set(["bad.jws.x"], forKey: "pendingRecorded")
+        Stub.handler = { _ in (400, Data(#"{"error":"invalid_transaction"}"#.utf8), false) }
+        await next.resendRecorded()
+        #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "pendingRecorded") == [])
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
 }

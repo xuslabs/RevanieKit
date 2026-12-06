@@ -20,7 +20,14 @@ public struct CustomerInfo: Codable, Sendable, Equatable {
 }
 
 public struct EntitlementInfo: Codable, Sendable, Equatable {
-    public enum PeriodType: String, Codable, Sendable { case trial, normal }
+    /// `trial`: a free trial. `intro`: a paid introductory offer (pay up front or pay as you go). `normal`: full price.
+    /// A value this version doesn't know reads as `normal`, so a newer server never breaks an older app.
+    public enum PeriodType: String, Codable, Sendable {
+        case trial, intro, normal
+        public init(from decoder: Decoder) throws {
+            self = PeriodType(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .normal
+        }
+    }
     public let identifier: String
     public let active: Bool
     public let productIdentifier: String

@@ -10,7 +10,7 @@ import StoreKit
 /// if try await Revanie.shared.customerInfo().isActive("pro") { … }
 /// ```
 public final class Revanie: Sendable {
-    public static let version = "0.1.3"
+    public static let version = "0.1.4"
 
     /// Who finishes StoreKit transactions. `.myApp` (observer mode) lets Revanie run next to your own purchase code or
     /// another SDK: Revanie records every transaction but never finishes one.
@@ -32,6 +32,8 @@ public final class Revanie: Sendable {
         return r
     }
     public static var isConfigured: Bool { holder.value != nil }
+    /// The configured instance, or `nil` before `configure`: for apps that configure RevanieKit only sometimes.
+    public static var sharedIfConfigured: Revanie? { holder.value }
 
     /// Starts RevanieKit: listens for StoreKit transactions (renewals, Ask to Buy, refunds, offer codes) and sends them to
     /// Revanie. Call once, as early as possible. `appUserID`: your own user id if you have one; otherwise an anonymous id is
@@ -83,7 +85,9 @@ public final class Revanie: Sendable {
 
     /// Observer mode (`.myApp`): tells Revanie about a purchase your own code made with `product.purchase()`. StoreKit hands
     /// that result straight back to your code, not through `Transaction.updates`, so RevanieKit can't see it otherwise.
-    /// Call it right after `.success(.verified)` and before you finish the transaction; Revanie never finishes it.
+    /// Call it right after `.success(.verified)` and before you finish the transaction, without awaiting it
+    /// (`Task { try? await … }`); Revanie never finishes it. If it can't reach Revanie, it keeps the purchase on the
+    /// device and sends it again at the next launch.
     /// Returns `nil` for a cancelled or pending purchase (a pending one arrives later through `Transaction.updates`).
     @discardableResult
     public func recordPurchase(_ result: Product.PurchaseResult) async throws -> CustomerInfo? {
@@ -156,6 +160,7 @@ actor Engine {
         guard listener == nil else { return }
         // Transactions that never got through (no network, app killed mid-purchase) come first, then everything new.
         listener = Task.detached(priority: .utility) { [weak self] in
+            await self?.resendRecorded()
             for await result in StoreKit.Transaction.unfinished { await self?.handle(result) }
             for await result in StoreKit.Transaction.updates { await self?.handle(result) }
         }
@@ -269,8 +274,26 @@ actor Engine {
         }
     }
 
-    /// A purchase the app's own code made (observer mode): sent, never finished here.
-    func record(jws: String) async throws -> CustomerInfo { try await send([jws]) }
+    /// A purchase the app's own code made (observer mode): sent, never finished here. The app finishes it right away, so
+    /// StoreKit won't hand it back: if sending fails it waits on the device for the next launch (at most 50 kept).
+    func record(jws: String) async throws -> CustomerInfo {
+        do { return try await send([jws]) } catch {
+            var queue = defaults.stringArray(forKey: "pendingRecorded") ?? []
+            if !queue.contains(jws) { queue.append(jws) }
+            defaults.set(Array(queue.suffix(50)), forKey: "pendingRecorded")
+            throw error
+        }
+    }
+
+    /// Sends what `record` couldn't. One that Revanie refuses (a 4xx: it will never be accepted) is dropped.
+    func resendRecorded() async {
+        for jws in defaults.stringArray(forKey: "pendingRecorded") ?? [] {
+            do { _ = try await send([jws]) } catch RevanieError.server(let status, _) where (400..<500).contains(status) && status != 429 {
+            } catch { return }      // offline or Revanie busy: keep the rest for next time
+            let left = (defaults.stringArray(forKey: "pendingRecorded") ?? []).filter { $0 != jws }
+            defaults.set(left, forKey: "pendingRecorded")
+        }
+    }
 
     private func send(_ jws: [String]) async throws -> CustomerInfo {
         let info = try await api.post(transactions: jws, for: appUserID)

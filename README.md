@@ -42,7 +42,7 @@ offerings for Apple apps, with every customer visible in the Revanie app on your
 
 **Package.swift**
 ```swift
-.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.1.3")
+.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.1.4")
 ```
 
 ## Setting up in Revanie
@@ -107,7 +107,7 @@ StoreKit hands a purchase your own code makes straight back to that code, so tel
 ```swift
 let result = try await product.purchase(options: [.appAccountToken(token)])
 if case .success(.verified(let transaction)) = result {
-    try? await Revanie.shared.recordPurchase(result)   // never finishes it
+    Task { try? await Revanie.sharedIfConfigured?.recordPurchase(result) }   // never finishes it; retried at next launch if offline
     await transaction.finish()
 }
 ```
@@ -144,6 +144,8 @@ server.
 RevanieKit ships a privacy manifest (`PrivacyInfo.xcprivacy`): no tracking, no tracking domains. It sends Apple's signed
 transactions, your app user id and any attributes you set — nothing else. No IDFA, no device fingerprinting.
 Declare *Purchase History* and *User ID* (App Functionality, linked, not tracking) in your App Store privacy label.
+That is RevanieKit's part only: combine it with your other SDKs' declarations. If an ads SDK (Meta, for example) uses
+purchase events for tracking with App Tracking Transparency, Purchase History is also *used for tracking* in your label.
 
 ## Guides
 

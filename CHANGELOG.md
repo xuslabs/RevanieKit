@@ -3,6 +3,17 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
+## [0.1.4] — 2026-12-07
+
+### Added
+- `EntitlementInfo.PeriodType.intro`: a paid introductory offer (pay up front or pay as you go), apart from free trials
+  and full price. Unknown period types now read as `normal`, so a newer server never breaks an older app.
+- `Revanie.sharedIfConfigured`: the instance or `nil`, for apps that configure RevanieKit only sometimes.
+- `recordPurchase(_:)` keeps a purchase it couldn't send on the device and sends it at the next launch.
+
+### Changed
+- README: call `recordPurchase` without awaiting it; combine the privacy label with your other SDKs'.
+
 ## [0.1.3] — 2026-12-07
 
 ### Added
