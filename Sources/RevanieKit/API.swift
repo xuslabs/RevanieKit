@@ -26,8 +26,11 @@ struct API: Sendable {
         try await signedCall("GET", "sdk/v1/customers/\(escape(appUserID))", body: nil)
     }
 
-    func post(transactions: [String], for appUserID: String) async throws -> CustomerInfo {
-        try await signedCall("POST", "sdk/v1/customers/\(escape(appUserID))/transactions", body: ["transactions": transactions])
+    /// `passive`: nobody asked for it (a renewal arriving in the background), so a purchase stays with whoever bought it.
+    func post(transactions: [String], for appUserID: String, passive: Bool = false) async throws -> CustomerInfo {
+        var body: [String: Any] = ["transactions": transactions]
+        if passive { body["passive"] = true }
+        return try await signedCall("POST", "sdk/v1/customers/\(escape(appUserID))/transactions", body: body)
     }
 
     func logIn(from current: String, to next: String) async throws -> CustomerInfo {
@@ -35,8 +38,10 @@ struct API: Sendable {
     }
 
     /// The offerings as this customer should see them: with an A/B test running, their side is `current`.
-    func offerings(for appUserID: String) async throws -> OfferingsDoc {
-        try await signedCall("GET", "sdk/v1/customers/\(escape(appUserID))/offerings", body: nil)
+    /// The checked body comes along, so the last good answer can be kept for when Revanie can't be reached.
+    func offerings(for appUserID: String) async throws -> (OfferingsDoc, Data) {
+        let data = try await signedData("GET", "sdk/v1/customers/\(escape(appUserID))/offerings", body: nil)
+        return (try JSONDecoder().decode(OfferingsDoc.self, from: data), data)
     }
 
     func setAttributes(_ attributes: [String: String?], for appUserID: String) async throws {
@@ -56,11 +61,15 @@ struct API: Sendable {
     private func escape(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~$@:+"))) ?? s }
 
     private func signedCall<T: Decodable>(_ method: String, _ path: String, body: [String: Any]?) async throws -> T {
+        try JSONDecoder().decode(T.self, from: try await signedData(method, path, body: body))
+    }
+
+    private func signedData(_ method: String, _ path: String, body: [String: Any]?) async throws -> Data {
         let nonce = Self.nonce()
         let (data, response) = try await raw(method, path, body: body, nonce: nonce)
         guard let sig = response.value(forHTTPHeaderField: "x-revanie-signature"),
               Self.verify(body: data, nonce: nonce, signature: sig, key: publicKey) else { throw RevanieError.untrustedResponse }
-        return try JSONDecoder().decode(T.self, from: data)
+        return data
     }
 
     private func raw(_ method: String, _ path: String, body: [String: Any]?, nonce: String?) async throws -> (Data, HTTPURLResponse) {

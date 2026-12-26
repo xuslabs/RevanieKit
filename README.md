@@ -19,7 +19,8 @@ offerings for Apple apps, with every customer visible in the Revanie app on your
 - **StoreKit 2 only, no dependencies, no UI.** A small, readable Swift 6 package.
 - **Honest by construction.** Purchases go up as Apple-signed JWS; every answer comes back signed by Revanie and is checked
   on device. Nothing unsigned unlocks anything.
-- **Never loses a sale.** A transaction is finished only after Revanie has it; offline, the last signed answer stands.
+- **Never loses a sale.** A transaction is finished only after Revanie has it; offline, the last signed answer stands,
+  up to three days past an entitlement's end date.
 - **Starts without it.** Revanie works SDK-free from App Store Server Notifications; adding RevanieKit later keeps the
   same history — no migration.
 - **No share of your revenue.** Free until your apps earn $10,000 a month, with every feature; past that, a flat price
@@ -107,7 +108,7 @@ StoreKit hands a purchase your own code makes straight back to that code, so tel
 ```swift
 let result = try await product.purchase(options: [.appAccountToken(token)])
 if case .success(.verified(let transaction)) = result {
-    Task { try? await Revanie.sharedIfConfigured?.recordPurchase(result) }   // never finishes it; retried at next launch if offline
+    Task { try? await Revanie.sharedIfConfigured?.recordPurchase(result) }   // never finishes it; sent again later if offline
     await transaction.finish()
 }
 ```

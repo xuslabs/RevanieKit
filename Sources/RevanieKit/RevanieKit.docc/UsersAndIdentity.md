@@ -38,7 +38,9 @@ func didSignOut() async throws {
 }
 ```
 
-Use a stable ID that never changes for the same person, such as your database's user ID. Don't use an e-mail address,
+Use a stable ID that never changes for the same person **and that nobody can guess**, such as a UUID. The API key is in your
+app, so whoever knows a user's ID can ask Revanie what that user has and sign in as them: with IDs like `42`, that is
+everyone. If your database counts its users, give each one a random UUID for this. Don't use an e-mail address,
 which can change and is personal data. IDs may use letters, digits and `_ . @ : $ + -`, up to 128 characters.
 
 ### What happens at sign-in
@@ -49,7 +51,10 @@ which can change and is personal data. IDs may use letters, digits and `_ . @ : 
 | The user ID already exists (they used another device) | What the anonymous customer bought on this device moves to the existing user. |
 | Same ID as now | Nothing changes. |
 
-A purchase belongs to one customer at a time. If the same Apple Account's purchase is sent from a different customer,
+When nobody is signed in, ``Revanie/logOut()`` changes nothing, so it is safe to call whenever your app has no user.
+
+A purchase belongs to one customer at a time. A renewal that arrives in the background stays with the customer who bought
+it, whoever is signed in on the device. If the same Apple Account's purchase is sent from a different customer,
 for example after a restore on a second account, it moves to the customer that sent it last. This is the behaviour
 most apps want ("my subscription follows me"). If yours sells per-account access, keep sign-in mandatory before the
 paywall.

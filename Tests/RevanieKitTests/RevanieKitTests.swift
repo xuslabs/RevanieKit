@@ -159,7 +159,7 @@ let serverInfo = """
         Stub.handler = { _ in throw URLError(.notConnectedToInternet) }
         let engine = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
         await #expect(throws: RevanieError.self) { try await engine.record(jws: "a.b.c") }
-        #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "pendingRecorded") == ["a.b.c"])
+        #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "pendingRecorded") == ["alice\ta.b.c"])
 
         nonisolated(unsafe) var sent = 0
         Stub.handler = { req in
@@ -182,6 +182,77 @@ let serverInfo = """
         Stub.handler = { _ in (400, Data(#"{"error":"invalid_transaction"}"#.utf8), false) }
         await next.resendRecorded()
         #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "pendingRecorded") == [])
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
+
+    /// Answers for whichever id was asked about.
+    static func answer(_ req: URLRequest) -> (Int, Data, Bool) {
+        let id = req.url!.pathComponents[4].removingPercentEncoding!
+        return (200, Data(serverInfo.replacingOccurrences(of: "\"alice\"", with: "\"\(id)\"").utf8), true)
+    }
+
+    @Test func loggingOutWhileAnonymousKeepsTheCustomer() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        Stub.handler = Self.answer
+        let engine = Engine(api: stubAPI(), appUserID: nil, completedBy: .revanie, suite: suite)
+        let before = await engine.appUserID
+        _ = try await engine.logOut()
+        #expect(await engine.appUserID == before)
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
+
+    @Test func aLateAnswerForThePreviousUserIsDropped() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        Stub.handler = { req in
+            if req.url!.lastPathComponent == "alice" { Thread.sleep(forTimeInterval: 0.4) }
+            return Self.answer(req)
+        }
+        let engine = Engine(api: stubAPI(), appUserID: "alice", completedBy: .revanie, suite: suite)
+        async let late = engine.customerInfo(policy: .fetchCurrent)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        _ = try await engine.logOut()
+        let anon = await engine.appUserID
+        #expect(try await late.appUserID == anon)
+        #expect(try await engine.customerInfo(policy: .cachedOrFetched).appUserID == anon)
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
+
+    @Test func rememberedAccessEndsAFewDaysAfterItsDate() throws {
+        let info = try JSONDecoder().decode(CustomerInfo.self, from: Data(serverInfo.utf8))
+        let end = Date(timeIntervalSince1970: 1_890_000_000)
+        #expect(info.remembered(at: end.addingTimeInterval(86_400)).isActive("pro"))
+        let later = info.remembered(at: end.addingTimeInterval(4 * 86_400))
+        #expect(!later.isActive("pro"))
+        #expect(later.activeSubscriptions.isEmpty)
+        #expect(later.entitlements["pro"]?.willRenew == false)
+    }
+
+    @Test func offeringsStillOpenWhenRevanieIsDown() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        let doc = #"{"current":"default","offerings":[{"identifier":"default","name":"Default","isCurrent":true,"packages":[{"identifier":"annual","productId":"p"}]}]}"#
+        Stub.handler = { _ in (200, Data(doc.utf8), true) }
+        let engine = Engine(api: stubAPI(), appUserID: "alice", completedBy: .revanie, suite: suite)
+        #expect(try await engine.offeringsDoc().current == "default")
+        Stub.handler = { _ in (503, Data(), false) }
+        #expect(try await engine.offeringsDoc().offerings.first?.packages.first?.productId == "p")
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
+
+    @Test func aPaidPurchaseIsTriedAgainAndAQueuedOneKeepsItsUser() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        nonisolated(unsafe) var paths: [String] = []
+        Stub.handler = { req in
+            paths.append(req.url!.path)
+            return paths.count < 3 ? (503, Data(), false) : Self.answer(req)
+        }
+        let engine = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        #expect(try await engine.sendPaid("a.b.c", for: "alice", waits: [0, 0]).isActive("pro"))
+        #expect(paths.count == 3)
+
+        UserDefaults(suiteName: suite)?.set(["bob\tx.y.z"], forKey: "pendingRecorded")
+        await engine.resendRecorded()
+        #expect(paths.last == "/sdk/v1/customers/bob/transactions")
+        #expect(try await engine.customerInfo(policy: .cachedOrFetched).appUserID == "alice")
         UserDefaults().removePersistentDomain(forName: suite)
     }
 }

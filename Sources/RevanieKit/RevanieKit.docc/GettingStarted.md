@@ -94,7 +94,7 @@ An entitlement counts as active for:
 | Product type | Active while |
 |---|---|
 | Auto-renewable subscription | in a free trial, paid, or in Apple's billing grace period |
-| Non-renewing subscription | before its expiry date |
+| Non-renewing subscription | not supported yet: Apple gives these no end date, so they never unlock an entitlement |
 | Non-consumable | always, unless refunded |
 | Consumable | never. Consumables don't grant entitlements. |
 

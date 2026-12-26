@@ -77,8 +77,8 @@ last 180 days of notification history.
 
 ### Step 3: Ship both, with RevanieKit observing
 
-Keep RevenueCat in charge of purchases and add RevanieKit in observer mode. It records every transaction and never
-finishes one:
+Keep RevenueCat in charge of purchases and add RevanieKit in observer mode. It sees renewals and purchases that arrive
+through StoreKit's updates, and never finishes one:
 
 ```swift
 Purchases.configure(withAPIKey: "appl_…", appUserID: user?.id)
@@ -88,17 +88,21 @@ Revanie.configure(apiKey: "rv_pk_…", appUserID: user?.id, purchasesCompletedBy
 Use the same app user IDs in both. If your users are anonymous in RevenueCat (`$RCAnonymousID:…`), let RevanieKit make
 its own anonymous IDs. The purchases themselves link customers up.
 
-Once per install, send what StoreKit already knows on the device, so existing subscribers show up with their
-entitlements:
+StoreKit hands a purchase made on this device only to the code that made it, here RevenueCat, so RevanieKit can't see it
+by itself. **Send what StoreKit knows at every launch of this release, and right after each RevenueCat purchase.** That
+also brings in existing subscribers with their entitlements:
 
 ```swift
-if !UserDefaults.standard.bool(forKey: "revanieSynced") {
-    _ = try? await Revanie.shared.syncPurchases()
-    UserDefaults.standard.set(true, forKey: "revanieSynced")
-}
+// at launch, every time while both SDKs are in the app
+Task { _ = try? await Revanie.shared.syncPurchases() }
+
+// after a purchase RevenueCat completed
+let result = try await Purchases.shared.purchase(package: package)
+if !result.userCancelled { Task { _ = try? await Revanie.shared.syncPurchases() } }
 ```
 
-``Revanie/syncPurchases()`` doesn't prompt the customer. Mirror your sign-in and sign-out calls to both SDKs.
+Don't do this only once per install: someone who subscribes later would be missing in Revanie, and locked out after the
+switch until they tap Restore. ``Revanie/syncPurchases()`` doesn't prompt the customer. Mirror your sign-in and sign-out calls to both SDKs.
 
 ### Step 4: Compare
 
@@ -112,7 +116,8 @@ In the next release:
 
 1. Remove the Purchases SDK and replace the calls using the mapping above.
 2. Drop `purchasesCompletedBy: .myApp`, so RevanieKit finishes transactions.
-3. Keep the one-time `syncPurchases()` for users updating from the old version.
+3. Call `syncPurchases()` once at the first launch of this release (with a new flag, if you keep one), for users who come
+   straight from an older version.
 4. If you were forwarding, once nobody runs the old version, open **Forward notifications** and tap **Turn off**.
 
-Subscribers notice nothing. Their subscriptions live with Apple, not with either SDK.
+Subscribers notice nothing, as long as this release and the one before it sync as described. Their subscriptions live with Apple, not with either SDK.

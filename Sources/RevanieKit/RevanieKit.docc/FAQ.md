@@ -32,9 +32,9 @@ A proxy or a jailbroken network stack can't turn a "no" into a "yes" without bre
 
 ### What happens when the device is offline or Revanie is down?
 
-``Revanie/customerInfo(fetchPolicy:)`` returns the last signed answer it has. Unfinished purchases stay unfinished;
-StoreKit hands them back and RevanieKit sends them again later. A customer who paid keeps access, and no purchase is
-lost.
+``Revanie/customerInfo(fetchPolicy:)`` returns the last signed answer it has. An entitlement in it keeps working until
+three days after its end date; past that the device has to reach Revanie once. Unfinished purchases stay unfinished, and
+RevanieKit sends them again while the app runs, on `customerInfo()` and at the next launch, so no purchase is lost.
 
 ### Why does my entitlement not unlock after a purchase?
 

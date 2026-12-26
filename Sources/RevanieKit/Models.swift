@@ -19,6 +19,31 @@ public struct CustomerInfo: Codable, Sendable, Equatable {
     public func isActive(_ entitlement: String) -> Bool { entitlements[entitlement]?.active == true }
 }
 
+extension CustomerInfo {
+    /// How long past its end date a remembered entitlement keeps working while Revanie can't be reached: long enough for
+    /// a renewal we haven't heard of, not for ever.
+    static let offlineGrace: TimeInterval = 3 * 86_400
+
+    /// A remembered answer as it should be read at `now`: what ended more than `offlineGrace` ago is off.
+    func remembered(at now: Date = Date()) -> CustomerInfo {
+        let limit = (now.timeIntervalSince1970 - Self.offlineGrace) * 1000
+        let ended = entitlements.values.filter { $0.active && ($0.expiresDate ?? .infinity) < limit }
+        guard !ended.isEmpty else { return self }
+        let products = Set(ended.map(\.productIdentifier))
+        return CustomerInfo(appUserID: appUserID, appAccountToken: appAccountToken,
+                            entitlements: entitlements.mapValues { e in ended.contains(e) ? e.ended : e },
+                            activeSubscriptions: activeSubscriptions.filter { !products.contains($0) },
+                            allPurchasedProductIdentifiers: allPurchasedProductIdentifiers, requestDate: requestDate)
+    }
+}
+
+extension EntitlementInfo {
+    fileprivate var ended: EntitlementInfo {
+        EntitlementInfo(identifier: identifier, active: false, productIdentifier: productIdentifier, expiresDate: expiresDate, willRenew: false,
+                        periodType: periodType, store: store, isSandbox: isSandbox, latestPurchaseDate: latestPurchaseDate)
+    }
+}
+
 public struct EntitlementInfo: Codable, Sendable, Equatable {
     /// `trial`: a free trial. `intro`: a paid introductory offer (pay up front or pay as you go). `normal`: full price.
     /// A value this version doesn't know reads as `normal`, so a newer server never breaks an older app.

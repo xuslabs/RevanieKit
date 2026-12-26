@@ -3,6 +3,23 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
+## [0.1.6] — Unreleased
+
+### Fixed
+- A paid purchase that couldn't reach Revanie is tried again right away, while the app runs and on `customerInfo()`, not
+  only at the next launch. A purchase no longer waits for Revanie before Apple's sheet opens.
+- `offerings()` returns the last known offerings while Revanie can't be reached.
+- An answer that arrives after `logIn` or `logOut` no longer shows the previous user's access.
+- Renewals arriving in the background, and purchases kept by `recordPurchase`, stay with the customer who bought them.
+- `logOut()` while already anonymous keeps the customer instead of leaving their purchases behind.
+- Offline, an entitlement stops working three days after its end date instead of never.
+- `syncPurchases()` and `restorePurchases()` work with any number of purchases.
+- macOS: each app keeps its own customer id.
+
+### Changed
+- Docs: app user IDs must be unguessable; when moving from RevenueCat, sync at every launch while both SDKs run;
+  non-renewing subscriptions aren't supported yet.
+
 ## [0.1.5] — 2026-12-07
 
 ### Fixed

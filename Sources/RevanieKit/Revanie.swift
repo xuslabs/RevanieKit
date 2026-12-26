@@ -10,7 +10,7 @@ import StoreKit
 /// if try await Revanie.shared.customerInfo().isActive("pro") { … }
 /// ```
 public final class Revanie: Sendable {
-    public static let version = "0.1.5"
+    public static let version = "0.1.6"
 
     /// Who finishes StoreKit transactions. `.myApp` (observer mode) lets Revanie run next to your own purchase code or
     /// another SDK: Revanie records every transaction but never finishes one.
@@ -40,7 +40,17 @@ public final class Revanie: Sendable {
     /// made and kept, and `logIn` can attach it to an account later.
     @discardableResult
     public static func configure(apiKey: String, appUserID: String? = nil, purchasesCompletedBy: PurchasesCompletedBy = .revanie) -> Revanie {
-        configure(api: API(apiKey: apiKey), appUserID: appUserID, purchasesCompletedBy: purchasesCompletedBy, suite: "com.revanie.kit")
+        configure(api: API(apiKey: apiKey), appUserID: appUserID, purchasesCompletedBy: purchasesCompletedBy, suite: suite)
+    }
+
+    /// Where the customer id is kept. A Mac app outside the sandbox shares its preferences with every other one, so there
+    /// each app needs its own.
+    private static var suite: String {
+        #if os(macOS)
+        "com.revanie.kit" + (Bundle.main.bundleIdentifier.map { ".\($0)" } ?? "")
+        #else
+        "com.revanie.kit"
+        #endif
     }
 
     /// For tests and local development only: talk to another Revanie server (e.g. `wrangler dev`) that signs with its
@@ -87,7 +97,7 @@ public final class Revanie: Sendable {
     /// that result straight back to your code, not through `Transaction.updates`, so RevanieKit can't see it otherwise.
     /// Call it right after `.success(.verified)` and before you finish the transaction, without awaiting it
     /// (`Task { try? await … }`); Revanie never finishes it. If it can't reach Revanie, it keeps the purchase on the
-    /// device and sends it again at the next launch.
+    /// device and sends it again by itself, for the same customer.
     /// Returns `nil` for a cancelled or pending purchase (a pending one arrives later through `Transaction.updates`).
     @discardableResult
     public func recordPurchase(_ result: Product.PurchaseResult) async throws -> CustomerInfo? {
@@ -113,7 +123,8 @@ public final class Revanie: Sendable {
     /// Switches to your user. What the anonymous user bought on this device goes with them.
     public func logIn(_ appUserID: String) async throws -> CustomerInfo { try await engine.logIn(appUserID) }
 
-    /// Back to a fresh anonymous user (e.g. when your user signs out).
+    /// Back to a fresh anonymous user (e.g. when your user signs out). Already anonymous: nothing changes, so it is safe to
+    /// call whenever nobody is signed in.
     public func logOut() async throws -> CustomerInfo { try await engine.logOut() }
 
     /// Your own key–value notes on the customer, shown in Revanie (`nil` removes one). At most 50 keys.
@@ -142,6 +153,8 @@ actor Engine {
     private var cachedAt: Date?
     private var listeners: [UUID: AsyncStream<CustomerInfo>.Continuation] = [:]
     private var listener: Task<Void, Never>?
+    private var unsent = false              // a purchase Revanie hasn't heard of yet
+    private var retry: Task<Void, Never>?
 
     init(api: API, appUserID: String?, completedBy: Revanie.PurchasesCompletedBy, suite: String) {
         self.api = api
@@ -169,21 +182,29 @@ actor Engine {
     // MARK: customer info
 
     func customerInfo(policy: Revanie.FetchPolicy) async throws -> CustomerInfo {
-        if policy == .cachedOrFetched, let cached, let at = cachedAt, Date().timeIntervalSince(at) < 300 { return cached }
+        if policy == .cachedOrFetched, let cached, let at = cachedAt, !unsent, Date().timeIntervalSince(at) < 300 { return cached }
+        if unsent { await sendUnsent() }
+        let id = appUserID
         do {
-            let info = try await api.customer(appUserID)
+            let info = try await api.customer(id)
+            // someone signed in or out meanwhile: this answer is about the previous user
+            guard id == appUserID else { return try await customerInfo(policy: policy) }
             publish(info)
             return info
         } catch {
+            guard id == appUserID else { return try await customerInfo(policy: policy) }
             // offline, Revanie busy (429) or down (5xx): the last signed answer is still the truth we have
-            if let cached {
-                switch error {
-                case RevanieError.network: return cached
-                case RevanieError.server(let status, _) where status == 429 || status >= 500: return cached
-                default: break
-                }
-            }
+            if let cached, Self.unreachable(error) { return cached.remembered() }
             throw error
+        }
+    }
+
+    /// Offline, or Revanie busy or down: nothing wrong with the request itself.
+    private static func unreachable(_ error: Error) -> Bool {
+        switch error {
+        case RevanieError.network: true
+        case RevanieError.server(let status, _): status == 429 || status >= 500
+        default: false
         }
     }
 
@@ -191,7 +212,7 @@ actor Engine {
         let id = UUID()
         return AsyncStream { c in
             self.listeners[id] = c
-            if let cached = self.cached { c.yield(cached) }
+            if let cached = self.cached { c.yield(cached.remembered()) }
             c.onTermination = { _ in Task { await self.drop(id) } }
         }
     }
@@ -208,7 +229,7 @@ actor Engine {
     // MARK: offerings
 
     func offerings() async throws -> Offerings {
-        let doc = try await api.offerings(for: appUserID)
+        let doc = try await offeringsDoc()
         let ids = Set(doc.offerings.flatMap { $0.packages.map(\.productId) })
         let products = Dictionary(uniqueKeysWithValues: try await Product.products(for: ids).map { ($0.id, $0) })
         var all: [String: Offering] = [:]
@@ -218,6 +239,18 @@ actor Engine {
         }
         reportProducts(Array(products.values))
         return Offerings(current: doc.current.flatMap { all[$0] }, all: all)
+    }
+
+    /// The server's offerings; while it can't be reached, the last ones it sent, so the paywall still opens.
+    func offeringsDoc() async throws -> OfferingsDoc {
+        do {
+            let (doc, data) = try await api.offerings(for: appUserID)
+            defaults.set(data, forKey: "offerings")
+            return doc
+        } catch {
+            if Self.unreachable(error), let d = defaults.data(forKey: "offerings"), let doc = try? JSONDecoder().decode(OfferingsDoc.self, from: d) { return doc }
+            throw error
+        }
     }
 
     /// Tells Revanie the products' names and prices, in the background, only when they changed since the last time
@@ -248,13 +281,15 @@ actor Engine {
 
     func purchase(_ product: Product) async throws -> PurchaseResult {
         // the customer's token goes on the purchase, so Apple ties every renewal and refund to them for good
-        let info = try await customerInfo(policy: .cachedOrFetched)
+        // (without it, when Revanie can't be reached, the purchase still goes ahead: sending it is what links it)
+        let id = appUserID
+        let info = try? await customerInfo(policy: .cachedOrFetched)
         var options: Set<Product.PurchaseOption> = []
-        if let token = UUID(uuidString: info.appAccountToken) { options.insert(.appAccountToken(token)) }
+        if id == appUserID, let info, let token = UUID(uuidString: info.appAccountToken) { options.insert(.appAccountToken(token)) }
         switch try await product.purchase(options: options) {
         case .success(let result):
             guard case .verified(let tx) = result else { throw RevanieError.unverifiedTransaction }
-            let updated = try await send([result.jwsRepresentation])
+            let updated = try await sendPaid(result.jwsRepresentation, for: id)
             if completedBy == .revanie { await tx.finish() }
             return .purchased(updated, tx)
         case .userCancelled: return .cancelled
@@ -263,24 +298,66 @@ actor Engine {
         }
     }
 
+    /// Apple has charged: a dropped connection right after gets a few more tries before the app hears of it. If they fail too,
+    /// the transaction stays unfinished and `sendUnsent` keeps trying.
+    func sendPaid(_ jws: String, for id: String, waits: [Double] = [1, 3]) async throws -> CustomerInfo {
+        for wait in waits {
+            do { return try await send([jws], for: id) } catch {
+                guard Self.unreachable(error) else { throw error }
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            }
+        }
+        do { return try await send([jws], for: id) } catch {
+            keepTrying()
+            throw error
+        }
+    }
+
+    /// Something bought isn't known to Revanie yet: tries again now and then while the app runs. (`customerInfo` tries too.)
+    private func keepTrying() {
+        unsent = true
+        guard retry == nil else { return }
+        retry = Task(priority: .utility) { [weak self] in
+            for wait in [15.0, 60, 300, 900, 3600] {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard let self, await self.unsent else { break }
+                await self.sendUnsent()
+            }
+            await self?.retryEnded()
+        }
+    }
+
+    private func retryEnded() { retry = nil }
+
+    private func sendUnsent() async {
+        unsent = false      // set again below by whatever still fails
+        await resendRecorded()
+        for await result in StoreKit.Transaction.unfinished { await handle(result) }
+    }
+
     /// From the StoreKit listener: tell Revanie, then finish (unless the app finishes its own).
     private func handle(_ result: VerificationResult<StoreKit.Transaction>) async {
         guard case .verified(let tx) = result else { return }      // StoreKit's own check failed: never granted, never sent
         do {
-            _ = try await send([result.jwsRepresentation])
+            _ = try await send([result.jwsRepresentation], for: appUserID, passive: true)
             if completedBy == .revanie { await tx.finish() }
         } catch {
-            // left unfinished: StoreKit hands it back through `unfinished` on the next launch
+            // left unfinished: StoreKit hands it back through `unfinished`, tried again soon and at the next launch
+            if Self.unreachable(error) { keepTrying() }
         }
     }
 
     /// A purchase the app's own code made (observer mode): sent, never finished here. The app finishes it right away, so
-    /// StoreKit won't hand it back: if sending fails it waits on the device for the next launch (at most 50 kept).
+    /// StoreKit won't hand it back: if sending fails it waits on the device, with whose it is, and is tried again (at most
+    /// 50 kept).
     func record(jws: String) async throws -> CustomerInfo {
-        do { return try await send([jws]) } catch {
+        let id = appUserID
+        do { return try await send([jws], for: id) } catch {
             var queue = defaults.stringArray(forKey: "pendingRecorded") ?? []
-            if !queue.contains(jws) { queue.append(jws) }
+            let entry = "\(id)\t\(jws)"
+            if !queue.contains(entry) { queue.append(entry) }
             defaults.set(Array(queue.suffix(50)), forKey: "pendingRecorded")
+            keepTrying()
             throw error
         }
     }
@@ -288,17 +365,23 @@ actor Engine {
     /// Sends what `record` couldn't. One whose transaction Revanie refuses for good (400, 409, 410, 422) is dropped; a key
     /// problem (401, 403, 404) or anything else keeps it for the next launch, since the purchase itself is fine.
     func resendRecorded() async {
-        for jws in defaults.stringArray(forKey: "pendingRecorded") ?? [] {
-            do { _ = try await send([jws]) } catch RevanieError.server(let status, _) where [400, 409, 410, 422].contains(status) {
-            } catch { return }      // offline, Revanie busy, or the key not accepted right now: keep the rest for next time
-            let left = (defaults.stringArray(forKey: "pendingRecorded") ?? []).filter { $0 != jws }
+        for entry in defaults.stringArray(forKey: "pendingRecorded") ?? [] {
+            // "user id<tab>transaction"; before 0.1.6 only the transaction
+            let parts = entry.split(separator: "\t", maxSplits: 1).map(String.init)
+            let (id, jws) = parts.count == 2 ? (parts[0], parts[1]) : (appUserID, entry)
+            do { _ = try await send([jws], for: id) } catch RevanieError.server(let status, _) where [400, 409, 410, 422].contains(status) {
+            } catch {               // offline, Revanie busy, or the key not accepted right now: keep the rest for next time
+                if Self.unreachable(error) { keepTrying() }
+                return
+            }
+            let left = (defaults.stringArray(forKey: "pendingRecorded") ?? []).filter { $0 != entry }
             defaults.set(left, forKey: "pendingRecorded")
         }
     }
 
-    private func send(_ jws: [String]) async throws -> CustomerInfo {
-        let info = try await api.post(transactions: jws, for: appUserID)
-        publish(info)
+    private func send(_ jws: [String], for id: String, passive: Bool = false) async throws -> CustomerInfo {
+        let info = try await api.post(transactions: jws, for: id, passive: passive)
+        if id == appUserID { publish(info) }      // else it is about someone no longer signed in here
         return info
     }
 
@@ -313,14 +396,20 @@ actor Engine {
             if case .verified = result { jws.append(result.jwsRepresentation) }
         }
         if jws.isEmpty { return try await customerInfo(policy: .fetchCurrent) }
-        return try await send(jws)
+        // the server takes a limited number at a time
+        let id = appUserID
+        var info: CustomerInfo?
+        for start in stride(from: 0, to: jws.count, by: 50) { info = try await send(Array(jws[start..<min(start + 50, jws.count)]), for: id) }
+        return info!
     }
 
     // MARK: identity
 
     func logIn(_ next: String) async throws -> CustomerInfo {
         guard next != appUserID else { return try await customerInfo(policy: .fetchCurrent) }
-        let info = try await api.logIn(from: appUserID, to: next)
+        let from = appUserID
+        let info = try await api.logIn(from: from, to: next)
+        guard from == appUserID else { return info }      // signed out (or in) again meanwhile: the later call decides
         appUserID = next
         defaults.set(next, forKey: "appUserID")
         publish(info)
@@ -328,6 +417,8 @@ actor Engine {
     }
 
     func logOut() async throws -> CustomerInfo {
+        // a new anonymous id would leave this one's purchases behind
+        if appUserID.hasPrefix(Engine.anonPrefix) { return try await customerInfo(policy: .cachedOrFetched) }
         appUserID = Engine.anonPrefix + UUID().uuidString.lowercased()
         defaults.set(appUserID, forKey: "appUserID")
         cached = nil
