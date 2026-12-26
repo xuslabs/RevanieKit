@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import ImageIO
 import Testing
 @testable import RevanieKit
 
@@ -254,5 +255,108 @@ let serverInfo = """
         #expect(paths.last == "/sdk/v1/customers/bob/transactions")
         #expect(try await engine.customerInfo(policy: .cachedOrFetched).appUserID == "alice")
         UserDefaults().removePersistentDomain(forName: suite)
+    }
+}
+
+extension RevanieKitTests {
+    private static let two = [Paywall("film", name: "Film"), Paywall("mosaic", name: "Mosaic")]
+
+    private func bodies(_ suffix: String) -> [[String: Any]] {
+        Stub.seen.filter { $0.url!.path.hasSuffix(suffix) }.compactMap { r in
+            guard let s = r.httpBodyStream else { return nil }
+            s.open(); defer { s.close() }
+            var d = Data(), buf = [UInt8](repeating: 0, count: 4096)
+            while case let n = s.read(&buf, maxLength: buf.count), n > 0 { d.append(contentsOf: buf[0..<n]) }
+            return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        }
+    }
+
+    private func until(_ done: () -> Bool) async { for _ in 0..<200 where !done() { try? await Task.sleep(nanoseconds: 10_000_000) } }
+
+    @Test func paywallIsRevaniesPickAndStaysForTheLaunch() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        nonisolated(unsafe) var pick = #""mosaic""#
+        Stub.handler = { r in r.url!.path.hasSuffix("/paywall") ? (200, Data("{\"paywall\":\(pick)}".utf8), true) : (200, Data(#"{"needs":[]}"#.utf8), false) }
+        let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await e.register(paywalls: Self.two)
+        #expect(await e.paywall() == "mosaic")
+        pick = #""film""#
+        #expect(await e.paywall() == "mosaic")
+
+        // next launch, no network: the last answer; for someone else, the app's first
+        Stub.handler = { _ in throw URLError(.notConnectedToInternet) }
+        let again = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await again.register(paywalls: Self.two)
+        #expect(await again.paywall() == "mosaic")
+        let bob = Engine(api: stubAPI(), appUserID: "bob", completedBy: .myApp, suite: suite)
+        await bob.register(paywalls: Self.two)
+        #expect(await bob.paywall() == "film")
+
+        // one this build doesn't have, and an answer nobody signed
+        for answer in [(200, Data(#"{"paywall":"other"}"#.utf8), true), (200, Data(#"{"paywall":"mosaic"}"#.utf8), false)] {
+            Stub.handler = { _ in answer }
+            let x = Engine(api: stubAPI(), appUserID: "carol", completedBy: .myApp, suite: "revaniekit.test.\(UUID().uuidString)")
+            await x.register(paywalls: Self.two)
+            #expect(await x.paywall() == "film")
+        }
+    }
+
+    @Test func aSlowAnswerNeverHoldsThePaywall() async throws {
+        Stub.handler = { r in Thread.sleep(forTimeInterval: 1); return (200, Data(#"{"paywall":"mosaic"}"#.utf8), true) }
+        let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: "revaniekit.test.\(UUID().uuidString)")
+        await e.register(paywalls: Self.two)
+        let t = Date()
+        #expect(await e.paywall(patience: 0.1) == "film")
+        #expect(Date().timeIntervalSince(t) < 0.8)
+        try await Task.sleep(nanoseconds: 2_500_000_000)      // let the stub finish before the next test
+        #expect(await e.paywall() == "film")
+    }
+
+    @Test func shownIsSentOnceAndKeptWhileOffline() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        Stub.handler = { _ in throw URLError(.notConnectedToInternet) }
+        let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await e.register(paywalls: Self.two)
+        await e.shown("film", at: Date().addingTimeInterval(-60))
+        await e.shown("film", at: Date())
+        await e.shown("unknown", at: Date())
+        #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "paywallsShown")?.count == 1)
+
+        Stub.seen = []
+        Stub.handler = { r in r.url!.path.hasSuffix("/paywall") ? (200, Data(#"{"paywall":null}"#.utf8), true) : (200, Data(#"{"needs":[]}"#.utf8), false) }
+        let next = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await next.register(paywalls: Self.two)
+        await until { UserDefaults(suiteName: suite)?.stringArray(forKey: "paywallsShown")?.isEmpty == true }
+        let sent = bodies("/paywall").filter { $0["shown"] != nil }
+        #expect(sent.count == 1)
+        #expect(sent.first?["shown"] as? String == "film")
+        #expect((sent.first?["ago"] as? Int ?? 0) >= 60_000)
+    }
+
+    @Test func picturesGoOnlyWhereRevanieHasNone() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        let space = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(data: nil, width: 1200, height: 2600, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(red: 1, green: 0.5, blue: 0, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 1300))
+        let png = NSMutableData()
+        let to = CGImageDestinationCreateWithData(png, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(to, ctx.makeImage()!, nil); CGImageDestinationFinalize(to)
+        let data = png as Data
+        Stub.seen = []
+        Stub.handler = { r in r.url!.path.hasSuffix("/paywalls") ? (200, Data(#"{"needs":["film"]}"#.utf8), false) : (200, Data(#"{"paywall":null}"#.utf8), true) }
+        let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        let list = [Paywall("film", name: "Film", preview: { data }), Paywall("mosaic", name: "Mosaic", preview: { Issue.record("not asked for"); return nil })]
+        await e.register(paywalls: list)
+        await until { UserDefaults(suiteName: suite)?.string(forKey: "reportedPaywalls") != nil }
+        let body = try #require(bodies("/film/image").first?["jpeg"] as? String)
+        #expect(body.hasPrefix("/9j/"))
+        let small = try #require(CGImageSourceCreateWithData(Data(base64Encoded: body)! as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        #expect(max(small.width, small.height) == 720)
+        // the same version again: nothing is sent
+        Stub.seen = []
+        await e.register(paywalls: list)
+        _ = await e.paywall()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        #expect(!Stub.seen.contains { $0.url!.path.hasSuffix("/paywalls") })
     }
 }

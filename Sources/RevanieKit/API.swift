@@ -56,6 +56,25 @@ struct API: Sendable {
         _ = try await raw("POST", "sdk/v1/products", body: body, nonce: nil)
     }
 
+    /// The paywalls this build has; the answer names the ones Revanie has no picture of.
+    func registerPaywalls(_ paywalls: [Paywall]) async throws -> [String] {
+        struct Out: Decodable { let needs: [String] }
+        let (data, _) = try await raw("PUT", "sdk/v1/paywalls", body: ["paywalls": paywalls.map { ["id": $0.id, "name": $0.name] }], nonce: nil)
+        return try JSONDecoder().decode(Out.self, from: data).needs
+    }
+
+    func sendPicture(_ jpeg: Data, of paywall: String) async throws {
+        _ = try await raw("PUT", "sdk/v1/paywalls/\(escape(paywall))/image", body: ["jpeg": jpeg.base64EncodedString()], nonce: nil)
+    }
+
+    /// Which paywall this customer should see (nil: the app's own first one); with `shown`, also that one was on screen `ago` ms ago.
+    func paywall(for appUserID: String, known: [String], shown: String? = nil, ago: Int = 0) async throws -> String? {
+        var body: [String: Any] = ["known": known]
+        if let shown { body["shown"] = shown; body["ago"] = ago }
+        let answer: PaywallAnswer = try await signedCall("POST", "sdk/v1/customers/\(escape(appUserID))/paywall", body: body)
+        return answer.paywall
+    }
+
     // MARK: -
 
     private func escape(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~$@:+"))) ?? s }

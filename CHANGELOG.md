@@ -3,6 +3,17 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
+## [0.2.0] — Unreleased
+
+### Added
+- Paywalls: `registerPaywalls(_:)` tells Revanie which paywalls your app draws, with a picture of each; `paywall()` says
+  which one to show; `paywallShown(_:)` counts it. Pick the live one or test up to four in the Revanie app, no update
+  needed. Works in observer mode too.
+
+### Changed
+- The privacy manifest now lists Product Interaction (which of your paywalls a customer saw). If you use paywalls, add it
+  to your app's privacy answers in App Store Connect.
+
 ## [0.1.6] — 2026-12-27
 
 ### Fixed

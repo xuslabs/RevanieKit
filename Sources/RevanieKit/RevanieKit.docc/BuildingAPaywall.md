@@ -41,6 +41,45 @@ end the test you can put the winner live for everyone.
 To show a specific offering instead of the current one, for example a winback screen, use its identifier:
 `offerings["winback"]`.
 
+### Several paywall designs
+
+An offering decides *what* is sold. To choose or test *how* the paywall looks, tell Revanie which designs your app has,
+once at launch, the usual one first:
+
+```swift
+Revanie.shared.registerPaywalls([
+    Paywall("film", name: "Film", preview: { UIImage(named: "paywall-film")?.pngData() }),
+    Paywall("mosaic", name: "Mosaic", preview: { UIImage(named: "paywall-mosaic")?.pngData() }),
+])
+```
+
+They appear with their pictures in the Revanie app, where you put one live or test up to four. Ask which one to show,
+and say when it is on screen; a test counts only people who really saw their side:
+
+```swift
+struct AnyPaywall: View {
+    @State private var id: String?
+    var body: some View {
+        Group {
+            switch id {
+            case nil: ProgressView()
+            case "mosaic": MosaicPaywall()
+            default: FilmPaywall()
+            }
+        }
+        .task {
+            let id = await Revanie.shared.paywall()
+            self.id = id
+            Revanie.shared.paywallShown(id)
+        }
+    }
+}
+```
+
+``Revanie/paywall()`` never throws and answers within about two seconds; without a connection it is the last known
+paywall, else the first in your list. It works in observer mode too. A new design still ships in an app update; switching
+between the ones you have doesn't.
+
 ### Buy
 
 ``Revanie/purchase(_:)`` runs the StoreKit purchase, sends the signed transaction to Revanie, waits for the signed
