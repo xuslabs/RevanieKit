@@ -176,6 +176,7 @@ actor Engine {
     private var paywallAsk: [String: Task<PaywallAnswer?, Never>] = [:]   // this launch's question per place, asked at registration
     private var paywallGiven: [String: PaywallContent] = [:]  // what the app was told: the same until the next launch
     private var paywallsSeen: Set<String> = []
+    private(set) var paywallSend: Task<Void, Never>?           // the list, the pictures and what was kept, in the background
 
     init(api: API, appUserID: String?, completedBy: Revanie.PurchasesCompletedBy, suite: String) {
         self.api = api
@@ -309,7 +310,7 @@ actor Engine {
         guard !paywalls.isEmpty else { return }
         paywallAsk = [:]
         for place in Set(paywalls.map(Self.placeOf)) { paywallAsk[place] = Task { await self.askPaywall(place) } }
-        Task(priority: .utility) {
+        paywallSend = Task(priority: .utility) {
             await self.sendPaywalls()
             await self.sendPaywallProducts()
             await self.sendShown()

@@ -1,7 +1,7 @@
 import Foundation
 import ImageIO
 
-/// A paywall your app draws itself. Tell Revanie which ones you have with ``Revanie/registerPaywalls(_:)``; then pick the
+/// A paywall your app draws itself. Tell Revanie which ones you have with ``Revanie/registerPaywalls(_:language:)``; then pick the
 /// live one, change its texts and plans, or test up to four, in the Revanie app without shipping an update.
 public struct Paywall: Sendable, Identifiable {
     /// A text that can be changed from Revanie, with what it says in your app now, in the language the app is running in.

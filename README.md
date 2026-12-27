@@ -150,8 +150,11 @@ purchase events for tracking with App Tracking Transparency, Purchase History is
 
 ## Guides
 
+**Using a coding agent?** Point it at [AGENTS.md](AGENTS.md): what to build, the limits, and what stays with you.
+
 - [Getting started](Sources/RevanieKit/RevanieKit.docc/GettingStarted.md): set up in Revanie, configure, check an entitlement
 - [Building a paywall](Sources/RevanieKit/RevanieKit.docc/BuildingAPaywall.md): offerings, purchase outcomes, a complete SwiftUI paywall
+- [A/B testing paywalls](Sources/RevanieKit/RevanieKit.docc/TestingPaywalls.md): ship several designs, test 2 to 4, pick the winner without an update
 - [Users and identity](Sources/RevanieKit/RevanieKit.docc/UsersAndIdentity.md): anonymous users, `logIn`, attributes, deleting a user
 - [Testing purchases](Sources/RevanieKit/RevanieKit.docc/TestingPurchases.md): Xcode StoreKit files, sandbox, TestFlight
 - [Migrating from RevenueCat](Sources/RevanieKit/RevanieKit.docc/MigratingFromRevenueCat.md): API mapping and a side-by-side switch

@@ -3,6 +3,12 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
+## [0.2.2] — Unreleased
+
+### Added
+- Guide: A/B testing paywalls, with the limits (2 to 4 in a test, one test per place) and who is counted.
+- `AGENTS.md`: what a coding agent needs to add RevanieKit to an app.
+
 ## [0.2.1] — 2026-12-27
 
 ### Added

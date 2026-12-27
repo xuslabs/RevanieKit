@@ -18,7 +18,7 @@ It doesn't have these RevenueCat features yet:
 
 - RevenueCatUI paywalls and Customer Center. Build your own paywall; see <doc:BuildingAPaywall>.
 - Android, web billing and Stripe. RevanieKit is Apple-only for now.
-- Targeting (different offerings by country or audience). A/B tests between two offerings are supported.
+- Targeting (different offerings by country or audience). A/B tests between 2 to 4 offerings or paywalls are supported; see <doc:TestingPaywalls>.
 - Promotional entitlements granted from a dashboard.
 - Integrations: webhooks to your server, attribution partners.
 

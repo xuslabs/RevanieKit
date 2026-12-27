@@ -33,7 +33,7 @@ let highlighted = offerings.current?.metadata["highlight"] ?? "annual"
 
 ### A/B tests
 
-Start an A/B test between two offerings in the Revanie app (the app's SDK screen › Offerings). Nothing changes in your
+Start an A/B test between 2 to 4 offerings in the Revanie app (the app's SDK screen › Offerings). Nothing changes in your
 code: while the test runs, ``Offerings/current`` is the customer's side, and the same customer always gets the same
 side, on every device where they use the same app user ID. Revanie counts trials, buyers and proceeds per side; when you
 end the test you can put the winner live for everyone.
@@ -42,6 +42,8 @@ To show a specific offering instead of the current one, for example a winback sc
 `offerings["winback"]`.
 
 ### Change and test it from Revanie
+
+> Tip: Testing designs against each other? <doc:TestingPaywalls> has the limits and who is counted.
 
 An offering decides *what* is sold. To change what your paywall says and which plans it offers, or to test one design
 against another, tell Revanie which paywalls your app has, once at launch, the usual one first:
@@ -58,7 +60,7 @@ Revanie.shared.registerPaywalls([
 ```
 
 They appear in the Revanie app as pictures, filled in with what they say today. There you change a text or the plans, put
-the result live, or test it against the original. Then draw what ``Revanie/paywall()`` returns, and say when it is on
+the result live, or test it against the original. Then draw what ``Revanie/paywall(at:)`` returns, and say when it is on
 screen; a test counts only people who really saw their side:
 
 ```swift
@@ -87,7 +89,7 @@ extension FilmPaywall {
 }
 ```
 
-``Revanie/paywall()`` never throws and answers within about two seconds; without a connection it is the last known
+``Revanie/paywall(at:)`` never throws and answers within about two seconds; without a connection it is the last known
 paywall, else the first in your list, exactly as it is in your app. It works in observer mode too. Texts are changed per
 language: where a change has none in the customer's language, your own text stays. The picture of a changed paywall is
 drawn on a customer's phone, so keep anything personal out of it. A new design still ships in an app update.

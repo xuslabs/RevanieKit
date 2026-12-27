@@ -19,6 +19,7 @@ New here? Start with <doc:GettingStarted>.
 ### Guides
 - <doc:GettingStarted>
 - <doc:BuildingAPaywall>
+- <doc:TestingPaywalls>
 - <doc:UsersAndIdentity>
 - <doc:TestingPurchases>
 - <doc:MigratingFromRevenueCat>

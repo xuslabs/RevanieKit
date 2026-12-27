@@ -321,6 +321,7 @@ extension RevanieKitTests {
         await e.shown("film", at: Date())
         await e.shown("unknown", at: Date())
         #expect(UserDefaults(suiteName: suite)?.stringArray(forKey: "paywallsShown")?.count == 1)
+        await e.paywallSend?.value                            // or it would still be sending once the network is back
 
         Stub.seen = []
         Stub.handler = { r in r.url!.path.hasSuffix("/paywall") ? (200, Data(#"{"paywall":null}"#.utf8), true) : (200, Data(#"{"needs":[]}"#.utf8), false) }
