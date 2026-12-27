@@ -92,6 +92,38 @@ paywall, else the first in your list, exactly as it is in your app. It works in 
 language: where a change has none in the customer's language, your own text stays. The picture of a changed paywall is
 drawn on a customer's phone, so keep anything personal out of it. A new design still ships in an app update.
 
+#### Paywalls in more than one place
+
+If your app opens one paywall after onboarding and another one inside, say so. Each place then has its own live paywall
+and its own test:
+
+```swift
+let onboarding = Paywall.Place("onboarding", name: "End of onboarding"), inside = Paywall.Place("inside", name: "In the app")
+Revanie.shared.registerPaywalls([
+    Paywall("film", name: "Film", place: onboarding), Paywall("mosaic", name: "Mosaic", place: onboarding),
+    Paywall("panel", name: "Panel", place: inside),
+])
+let c = await Revanie.shared.paywall(at: "onboarding")
+```
+
+A paywall keeps the place it was first given. To use the same design in another place, register it again with another id.
+
+#### Drawing the picture
+
+`ImageRenderer` draws your view alone, outside your app's view tree. Three things to know:
+
+- A view that reads `@Environment(Store.self)` **crashes** when nothing provides it. Pass what it needs in the picture
+  too: `FilmPaywall(content).environment(Store.shared)`.
+- `ScrollView`, video, maps and Metal views come out empty. Give the picture a plain stand-in: a `VStack` instead of the
+  `ScrollView`, a still image instead of the video.
+- Return nil when something isn't ready yet, such as prices that haven't loaded. RevanieKit asks again at a later launch.
+
+#### Your app's own language setting
+
+RevanieKit takes the texts to be in the language your app runs in. If people pick the language inside your app, pass it,
+and register again when they change it: `registerPaywalls(paywalls, language: "tr")`. Revanie learns a language's texts
+when a phone first opens the app in it, so open yours once in each language you want to edit.
+
 ### Buy
 
 ``Revanie/purchase(_:)`` runs the StoreKit purchase, sends the signed transaction to Revanie, waits for the signed

@@ -10,7 +10,7 @@ import StoreKit
 /// if try await Revanie.shared.customerInfo().isActive("pro") { … }
 /// ```
 public final class Revanie: Sendable {
-    public static let version = "0.2.0"
+    public static let version = "0.2.1"
 
     /// Who finishes StoreKit transactions. `.myApp` (observer mode) lets Revanie run next to your own purchase code or
     /// another SDK: Revanie records every transaction but never finishes one.
@@ -92,16 +92,19 @@ public final class Revanie: Sendable {
 
     /// The paywalls your app has, the usual one first. Call once at launch, right after `configure`. They appear in the
     /// Revanie app with their pictures, where you pick the live one or start a test. At most 20.
-    public func registerPaywalls(_ paywalls: [Paywall]) { Task { await engine.register(paywalls: paywalls) } }
+    /// `language`: the one the texts are in, when your app has its own language setting ("tr"); otherwise the app's language
+    /// is used. Call it again when the person changes it.
+    public func registerPaywalls(_ paywalls: [Paywall], language: String? = nil) { Task { await engine.register(paywalls: paywalls, language: language) } }
 
     /// The paywall to show this customer, with the texts and plans to put in it: the live one or, while a test runs, their
     /// side of it. Never throws and answers within about two seconds: without Revanie it is the last known one, else the
     /// first you registered, as it is in your app. The same until the app is launched again.
-    public func paywall() async -> PaywallContent { await engine.paywall() }
+    /// `place`: the ``Paywall/Place`` it opens in, by its id; not needed when your app has only one.
+    public func paywall(at place: String? = nil) async -> PaywallContent { await engine.paywall(at: place) }
 
     /// Tell Revanie the paywall is on screen (`onAppear`). A test counts only people who really saw their side, so without
     /// this it has no results. Returns at once; while offline it is kept and sent later.
-    public func paywallShown(_ paywall: PaywallContent) { let at = Date(); Task { await engine.shown(paywall.version, at: at) } }
+    public func paywallShown(_ paywall: PaywallContent) { let at = Date(); Task { await engine.shown(paywall.version, at: at, test: paywall.test) } }
 
     public func purchase(_ package: Package) async throws -> PurchaseResult { try await engine.purchase(package.product) }
     public func purchase(product: Product) async throws -> PurchaseResult { try await engine.purchase(product) }
@@ -169,8 +172,9 @@ actor Engine {
     private var unsent = false              // a purchase Revanie hasn't heard of yet
     private var retry: Task<Void, Never>?
     private var paywalls: [Paywall] = []
-    private var paywallAsk: Task<PaywallAnswer?, Never>?     // this launch's question, asked when the paywalls are registered
-    private var paywallGiven: PaywallContent?                 // what the app was told: the same until the next launch
+    private var paywallLanguage: String?                      // the app's own language setting, if it has one
+    private var paywallAsk: [String: Task<PaywallAnswer?, Never>] = [:]   // this launch's question per place, asked at registration
+    private var paywallGiven: [String: PaywallContent] = [:]  // what the app was told: the same until the next launch
     private var paywallsSeen: Set<String> = []
 
     init(api: API, appUserID: String?, completedBy: Revanie.PurchasesCompletedBy, suite: String) {
@@ -296,33 +300,42 @@ actor Engine {
 
     // MARK: paywalls
 
-    func register(paywalls list: [Paywall]) {
+    func register(paywalls list: [Paywall], language: String? = nil) {
         var ids = Set<String>()
+        let before = self.language
+        paywallLanguage = language
+        if self.language != before { paywallGiven = [:] }       // the words change, their side of a test doesn't
         paywalls = Array(list.filter { ids.insert($0.id).inserted }.prefix(20))
         guard !paywalls.isEmpty else { return }
-        paywallAsk = Task { await self.askPaywall() }
+        paywallAsk = [:]
+        for place in Set(paywalls.map(Self.placeOf)) { paywallAsk[place] = Task { await self.askPaywall(place) } }
         Task(priority: .utility) {
             await self.sendPaywalls()
+            await self.sendPaywallProducts()
             await self.sendShown()
         }
     }
 
     /// The language the app itself is running in: the one its registered texts are in.
-    private var language: String { Bundle.main.preferredLocalizations.first ?? "en" }
+    private var language: String { paywallLanguage ?? Bundle.main.preferredLocalizations.first ?? "en" }
+
+    private static func placeOf(_ p: Paywall) -> String { p.place?.id ?? "" }
+    private func paywalls(in place: String) -> [Paywall] { paywalls.filter { Self.placeOf($0) == place } }
+    private static func savedKey(_ place: String) -> String { place.isEmpty ? "paywall" : "paywall.\(place)" }
 
     /// Revanie's answer, or the last one it gave this user while it can't be reached. Nil: the app's own first paywall.
-    private func askPaywall() async -> PaywallAnswer? {
-        let id = appUserID
+    private func askPaywall(_ place: String) async -> PaywallAnswer? {
+        let id = appUserID, language = language
         do {
-            let answer = try await api.paywall(for: id, known: paywalls, language: language)
-            defaults.set(try? JSONEncoder().encode([id: [language: answer]]), forKey: "paywall")
+            let answer = try await api.paywall(for: id, known: paywalls(in: place), language: language)
+            defaults.set(try? JSONEncoder().encode([id: [language: answer]]), forKey: Self.savedKey(place))
             if answer.picture == true { sendPicture(of: answer) }
             return answer
-        } catch { return savedPaywall() }
+        } catch { return savedPaywall(place) }
     }
 
-    private func savedPaywall() -> PaywallAnswer? {
-        defaults.data(forKey: "paywall").flatMap { try? JSONDecoder().decode([String: [String: PaywallAnswer]].self, from: $0) }?[appUserID]?[language]
+    private func savedPaywall(_ place: String) -> PaywallAnswer? {
+        defaults.data(forKey: Self.savedKey(place)).flatMap { try? JSONDecoder().decode([String: [String: PaywallAnswer]].self, from: $0) }?[appUserID]?[language]
     }
 
     /// A version changed in Revanie can only be drawn by the app: the first phone that gets it sends its picture.
@@ -335,30 +348,32 @@ actor Engine {
         }
     }
 
-    func paywall(patience: Double = 2) async -> PaywallContent {
+    func paywall(at wanted: String? = nil, patience: Double = 2) async -> PaywallContent {
         // `registerPaywalls` hands its list over in the background: a paywall opened in the same breath waits for it
         for _ in 0..<20 where paywalls.isEmpty { try? await Task.sleep(nanoseconds: 10_000_000) }
-        guard let first = paywalls.first else { return PaywallContent(id: "default", version: "default", plans: [], frontPlan: nil, texts: [:]) }
-        if let paywallGiven { return paywallGiven }
+        // a place nobody registered, or none named: where the first one opens
+        let place = paywalls.contains { Self.placeOf($0) == wanted ?? "" } ? wanted ?? "" : paywalls.first.map(Self.placeOf) ?? ""
+        guard let first = paywalls(in: place).first else { return PaywallContent(id: "default", version: "default", plans: [], frontPlan: nil, texts: [:]) }
+        if let given = paywallGiven[place] { return given }
         var answer: PaywallAnswer?
-        if let ask = paywallAsk {
+        if let ask = paywallAsk[place] {
             // whichever is first: Revanie, or the end of our patience (the question itself goes on)
             let gate = AsyncStream<PaywallAnswer?> { c in
                 Task { c.yield(await ask.value); c.finish() }
-                Task { try? await Task.sleep(nanoseconds: UInt64(patience * 1_000_000_000)); c.yield(self.savedPaywall()); c.finish() }
+                Task { try? await Task.sleep(nanoseconds: UInt64(patience * 1_000_000_000)); c.yield(self.savedPaywall(place)); c.finish() }
             }
             for await a in gate { answer = a; break }
         }
-        if let paywallGiven { return paywallGiven }         // asked twice at once: both get the same
-        let given = answer.flatMap { a in paywalls.first { $0.id == a.paywall }?.content(a) } ?? first.original
-        paywallGiven = given
+        if let given = paywallGiven[place] { return given }  // asked twice at once: both get the same
+        let given = answer.flatMap { a in paywalls(in: place).first { $0.id == a.paywall }?.content(a) } ?? first.original
+        paywallGiven[place] = given
         return given
     }
 
-    func shown(_ id: String, at: Date) async {
+    func shown(_ id: String, at: Date, test: String? = nil) async {
         guard paywalls.contains(where: { $0.id == Self.base(id) }), paywallsSeen.insert("\(appUserID)\t\(id)").inserted else { return }
         var queue = defaults.stringArray(forKey: "paywallsShown") ?? []
-        queue.append("\(appUserID)\t\(id)\t\(at.timeIntervalSince1970)")
+        queue.append("\(appUserID)\t\(id)\t\(at.timeIntervalSince1970)\t\(test ?? "")")
         defaults.set(Array(queue.suffix(20)), forKey: "paywallsShown")
         await sendShown()
     }
@@ -369,8 +384,9 @@ actor Engine {
     private func sendShown() async {
         for entry in defaults.stringArray(forKey: "paywallsShown") ?? [] {
             let p = entry.components(separatedBy: "\t")
-            if p.count == 3, let at = Double(p[2]), paywalls.contains(where: { $0.id == Self.base(p[1]) }) {
-                do { _ = try await api.paywall(for: p[0], known: paywalls, language: language, shown: p[1], ago: max(0, Int((Date().timeIntervalSince1970 - at) * 1000))) }
+            if p.count >= 3, let at = Double(p[2]), let wall = paywalls.first(where: { $0.id == Self.base(p[1]) }) {
+                let ago = max(0, Int((Date().timeIntervalSince1970 - at) * 1000)), test = p.count > 3 && !p[3].isEmpty ? p[3] : nil
+                do { _ = try await api.paywall(for: p[0], known: paywalls(in: Self.placeOf(wall)), language: language, shown: p[1], ago: ago, test: test) }
                 catch RevanieError.server(let status, _) where status == 400 { }       // refused for good
                 catch { return }                                                       // kept for the next launch
             }
@@ -378,16 +394,34 @@ actor Engine {
         }
     }
 
-    /// Once per app version, in the background: the list, then the pictures Revanie asks for.
+    /// Once per app version, in the background: the list, then the pictures Revanie asks for. A picture that couldn't be
+    /// drawn or sent is tried again at the next launches, a few times.
     private func sendPaywalls() async {
+        let language = language
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        let key = ([version, language] + paywalls.map { "\($0.id)=\($0.name)=\($0.texts)=\(String(describing: $0.plans))" }).joined(separator: ";")
+        let key = ([version, language] + paywalls.map { "\($0.id)=\($0.name)=\($0.texts)=\(String(describing: $0.plans))\($0.place.map { "@\($0.id)=\($0.name)" } ?? "")" }).joined(separator: ";")
         guard defaults.string(forKey: "reportedPaywalls") != key, let needs = try? await api.registerPaywalls(paywalls, language: language) else { return }
+        var missing = false
         for p in paywalls where needs.contains(p.id) {
-            guard let data = await p.preview?(p.original), let jpeg = PaywallPicture.jpeg(data) else { continue }
-            do { try await api.sendPicture(jpeg, of: p.id) } catch { if Self.unreachable(error) { return } }
+            guard let preview = p.preview else { continue }
+            guard let data = await preview(p.original), let jpeg = PaywallPicture.jpeg(data) else { missing = true; continue }
+            do { try await api.sendPicture(jpeg, of: p.id) } catch { if Self.unreachable(error) { return }; missing = true }
         }
+        var tries = defaults.dictionary(forKey: "paywallPictureTries") as? [String: Int] ?? [:]
+        let n = (tries[key] ?? 0) + 1
+        if missing, n < 5 { tries = [key: n]; defaults.set(tries, forKey: "paywallPictureTries"); return }
+        defaults.removeObject(forKey: "paywallPictureTries")
         defaults.set(key, forKey: "reportedPaywalls")
+    }
+
+    /// The names and prices of every plan a paywall can show, at most once a day, so they aren't bare product ids in Revanie.
+    private func sendPaywallProducts() async {
+        let ids = Set(paywalls.flatMap { $0.plans?.all ?? [] }), key = ids.sorted().joined(separator: ";")
+        let last = defaults.dictionary(forKey: "paywallProducts") ?? [:]
+        guard !ids.isEmpty, last["ids"] as? String != key || Date().timeIntervalSince(last["at"] as? Date ?? .distantPast) > 86_400 else { return }
+        guard let products = try? await Product.products(for: ids), !products.isEmpty else { return }
+        defaults.set(["ids": key, "at": Date()] as [String: Any], forKey: "paywallProducts")
+        reportProducts(products)
     }
 
     // MARK: purchases

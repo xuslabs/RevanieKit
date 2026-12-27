@@ -388,4 +388,57 @@ extension RevanieKitTests {
         await bare.register(paywalls: [film])
         #expect(await bare.paywall() == film.original)
     }
+
+    @Test func eachPlaceHasItsOwnPaywall() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        let start = Paywall.Place("onb", name: "End of onboarding"), inside = Paywall.Place("app", name: "In the app")
+        let list = [Paywall("film", name: "Film", place: start), Paywall("mosaic", name: "Mosaic", place: start), Paywall("panel", name: "Panel", place: inside)]
+        Stub.seen = []
+        Stub.handler = { r in r.url!.path.hasSuffix("/paywall") ? (200, Data(#"{"paywall":"mosaic","test":"t1"}"#.utf8), true) : (200, Data(#"{"needs":[]}"#.utf8), false) }
+        let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await e.register(paywalls: list)
+        let c = await e.paywall(at: "onb")
+        #expect(c.version == "mosaic")
+        #expect(await e.paywall(at: "app").version == "panel")          // "mosaic" isn't one of this place's
+        #expect(await e.paywall().version == "mosaic")                  // none named: where the first one opens
+        #expect(await e.paywall(at: "nowhere").version == "mosaic")
+        // each question names one place's paywalls, and what was shown goes back with its test
+        await e.shown(c.version, at: Date(), test: c.test)
+        await until { self.bodies("/paywall").contains { $0["shown"] != nil } }
+        let asked = bodies("/paywall")
+        #expect(Set(asked.compactMap { ($0["known"] as? [String: Any])?.keys.sorted().joined(separator: ",") }) == ["film,mosaic", "panel"])
+        #expect(asked.first { $0["shown"] != nil }?["test"] as? String == "t1")
+        await until { !self.bodies("/paywalls").isEmpty }
+        let sent = bodies("/paywalls").first?["paywalls"] as? [[String: Any]]
+        #expect((sent?.first?["place"] as? [String: String]) == ["id": "onb", "name": "End of onboarding"])
+    }
+
+    @Test func aPictureThatCouldNotBeDrawnIsTriedAgain() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
+        Stub.handler = { r in r.url!.path.hasSuffix("/paywalls") ? (200, Data(#"{"needs":["film"]}"#.utf8), false) : (200, Data(#"{"paywall":null}"#.utf8), true) }
+        let list = [Paywall("film", name: "Film", preview: { _ in nil })]
+        func triesOf() -> Int? { (defaults.dictionary(forKey: "paywallPictureTries") as? [String: Int])?.values.first }
+        for launch in 1...5 {
+            let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+            await e.register(paywalls: list)
+            await until { launch < 5 ? triesOf() == launch : defaults.string(forKey: "reportedPaywalls") != nil }
+            #expect(launch < 5 ? triesOf() == launch : triesOf() == nil)
+            #expect((defaults.string(forKey: "reportedPaywalls") != nil) == (launch == 5))      // then it gives up for this version
+        }
+    }
+
+    @Test func theAppsOwnLanguageSettingIsUsed() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        func film(_ title: String) -> [Paywall] { [Paywall("film", name: "Film", texts: [.init("title", name: "Title", value: title)])] }
+        Stub.seen = []
+        Stub.handler = { r in r.url!.path.hasSuffix("/paywall") ? (200, Data(#"{"paywall":null}"#.utf8), true) : (200, Data(#"{"needs":[]}"#.utf8), false) }
+        let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await e.register(paywalls: film("Uyu"), language: "tr")
+        #expect(await e.paywall().text("title") == "Uyu")
+        await until { self.bodies("/paywalls").count == 1 }
+        await e.register(paywalls: film("Sleep"), language: "en")
+        #expect(await e.paywall().text("title") == "Sleep")             // the words follow the switch
+        await until { self.bodies("/paywalls").count == 2 }
+        #expect(bodies("/paywalls").compactMap { $0["language"] as? String } == ["tr", "en"])
+    }
 }

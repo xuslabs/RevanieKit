@@ -19,20 +19,31 @@ public struct Paywall: Sendable, Identifiable {
         }
     }
 
+    /// Where in your app a paywall opens. Each place has its own live paywall and its own test in Revanie.
+    public struct Place: Sendable, Equatable {
+        public let id: String, name: String
+        /// `id` is what you ask ``Revanie/paywall(at:)`` for (letters, digits, `_`, `-` or `.`); `name` is what Revanie calls it.
+        public init(_ id: String, name: String) { self.id = id; self.name = name }
+    }
+
     /// Your code's name for it: 1–64 letters, digits, `_`, `-` or `.`. Give a new design a new one.
     public let id: String
     /// What Revanie shows.
     public let name: String
+    /// Where it opens; leave it out when your app shows paywalls in one place. It stays there: for another place, register
+    /// the design again with another id.
+    public let place: Place?
     /// What can be changed from Revanie. Leave both out for a paywall that can only be picked and tested as it is.
     public let texts: [Text]
     public let plans: Plans?
     /// A picture of it (PNG, JPEG or HEIC data) with the content given, for the list in Revanie. Made smaller on the device;
-    /// called only when Revanie has none. It is drawn on a customer's phone: keep anything about them out of it.
+    /// called only when Revanie has none; return nil when it can't be drawn now, and it is asked for again at a later launch. It is drawn on a customer's phone: keep anything about them out of it.
     public let preview: (@Sendable (PaywallContent) async -> Data?)?
 
-    public init(_ id: String, name: String, texts: [Text] = [], plans: Plans? = nil, preview: (@Sendable (PaywallContent) async -> Data?)? = nil) {
+    public init(_ id: String, name: String, place: Place? = nil, texts: [Text] = [], plans: Plans? = nil, preview: (@Sendable (PaywallContent) async -> Data?)? = nil) {
         self.id = id
         self.name = name
+        self.place = place
         self.texts = texts
         self.plans = plans
         self.preview = preview
@@ -53,6 +64,7 @@ public struct Paywall: Sendable, Identifiable {
             if !shown.isEmpty { c.plans = shown; c.frontPlan = a.front.flatMap { shown.contains($0) ? $0 : nil } }
         }
         c.version = a.version ?? id
+        c.test = a.test
         return c
     }
 }
@@ -68,6 +80,8 @@ public struct PaywallContent: Sendable, Equatable {
     /// The one to put in front.
     public internal(set) var frontPlan: String?
     var texts: [String: String]
+    /// The test Revanie gave it for, if any.
+    var test: String? = nil
 
     /// The text for a key you registered; empty for any other.
     public func text(_ key: String) -> String { texts[key] ?? "" }
@@ -75,7 +89,7 @@ public struct PaywallContent: Sendable, Equatable {
 
 struct PaywallAnswer: Codable {
     let paywall: String?
-    var version: String? = nil, texts: [String: String]? = nil, plans: [String]? = nil, front: String? = nil, picture: Bool? = nil
+    var version: String? = nil, texts: [String: String]? = nil, plans: [String]? = nil, front: String? = nil, test: String? = nil, picture: Bool? = nil
 }
 
 enum PaywallPicture {

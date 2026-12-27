@@ -3,6 +3,19 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
+## [0.2.1] — Unreleased
+
+### Added
+- Paywalls in several places of one app: give a paywall its `place` and ask `paywall(at:)`. Each place has its own live
+  paywall and its own test in Revanie.
+- `registerPaywalls(_:language:)` for apps with their own language setting.
+
+### Fixed
+- The names and prices of the plans you declare on a paywall reach Revanie without calling `offerings()`.
+- A paywall picture that couldn't be drawn or sent is tried again at the next launches.
+- Someone who signs in to an existing account between `paywall()` and `paywallShown(_:)` is counted in the test, on the
+  side they saw.
+
 ## [0.2.0] — 2026-12-27
 
 ### Added

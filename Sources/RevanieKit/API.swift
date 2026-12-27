@@ -66,6 +66,7 @@ struct API: Sendable {
                 if let front = l.front { plans["front"] = front }
                 o["plans"] = plans
             }
+            if let place = p.place { o["place"] = ["id": place.id, "name": place.name] }
             return o
         }
         let (data, _) = try await raw("PUT", "sdk/v1/paywalls", body: ["language": language, "paywalls": list], nonce: nil)
@@ -78,11 +79,11 @@ struct API: Sendable {
 
     /// Which paywall this customer should see (`paywall` nil: the app's own first one), and what is changed in it; with
     /// `shown`, also that this version was on screen `ago` ms ago.
-    func paywall(for appUserID: String, known: [Paywall], language: String, shown: String? = nil, ago: Int = 0) async throws -> PaywallAnswer {
+    func paywall(for appUserID: String, known: [Paywall], language: String, shown: String? = nil, ago: Int = 0, test: String? = nil) async throws -> PaywallAnswer {
         var has: [String: Any] = [:]
         for p in known { has[p.id] = ["texts": p.texts.map(\.key), "plans": p.plans?.all ?? []] }
         var body: [String: Any] = ["known": has, "language": language]
-        if let shown { body["shown"] = shown; body["ago"] = ago }
+        if let shown { body["shown"] = shown; body["ago"] = ago; if let test { body["test"] = test } }
         return try await signedCall("POST", "sdk/v1/customers/\(escape(appUserID))/paywall", body: body)
     }
 
