@@ -43,7 +43,7 @@ offerings for Apple apps, with every customer visible in the Revanie app on your
 
 **Package.swift**
 ```swift
-.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.2.1")
+.package(url: "https://github.com/xuslabs/RevanieKit", from: "0.2.2")
 ```
 
 ## Setting up in Revanie
