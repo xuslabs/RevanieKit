@@ -41,44 +41,56 @@ end the test you can put the winner live for everyone.
 To show a specific offering instead of the current one, for example a winback screen, use its identifier:
 `offerings["winback"]`.
 
-### Several paywall designs
+### Change and test it from Revanie
 
-An offering decides *what* is sold. To choose or test *how* the paywall looks, tell Revanie which designs your app has,
-once at launch, the usual one first:
+An offering decides *what* is sold. To change what your paywall says and which plans it offers, or to test one design
+against another, tell Revanie which paywalls your app has, once at launch, the usual one first:
 
 ```swift
 Revanie.shared.registerPaywalls([
-    Paywall("film", name: "Film", preview: { UIImage(named: "paywall-film")?.pngData() }),
-    Paywall("mosaic", name: "Mosaic", preview: { UIImage(named: "paywall-mosaic")?.pngData() }),
+    Paywall("film", name: "Film",
+            texts: [.init("title", name: "Title", value: String(localized: "Sleep deeper")),
+                    .init("button", name: "Button", value: String(localized: "Try free"))],
+            plans: .init(["pro.yearly", "pro.monthly"], front: "pro.yearly", all: ["pro.yearly", "pro.monthly", "pro.weekly"]),
+            preview: { content in await FilmPaywall.picture(content) }),
+    Paywall("mosaic", name: "Mosaic", preview: { _ in await MosaicPaywall.picture() }),
 ])
 ```
 
-They appear with their pictures in the Revanie app, where you put one live or test up to four. Ask which one to show,
-and say when it is on screen; a test counts only people who really saw their side:
+They appear in the Revanie app as pictures, filled in with what they say today. There you change a text or the plans, put
+the result live, or test it against the original. Then draw what ``Revanie/paywall()`` returns, and say when it is on
+screen; a test counts only people who really saw their side:
 
 ```swift
 struct AnyPaywall: View {
-    @State private var id: String?
+    @State private var content: PaywallContent?
     var body: some View {
         Group {
-            switch id {
+            switch content?.id {
             case nil: ProgressView()
             case "mosaic": MosaicPaywall()
-            default: FilmPaywall()
+            default: FilmPaywall(content!)      // content.text("title"), content.plans, content.frontPlan
             }
         }
         .task {
-            let id = await Revanie.shared.paywall()
-            self.id = id
-            Revanie.shared.paywallShown(id)
+            let c = await Revanie.shared.paywall()
+            content = c
+            Revanie.shared.paywallShown(c)
         }
+    }
+}
+
+extension FilmPaywall {
+    @MainActor static func picture(_ content: PaywallContent) -> Data? {
+        ImageRenderer(content: FilmPaywall(content).frame(width: 390, height: 844)).uiImage?.pngData()
     }
 }
 ```
 
 ``Revanie/paywall()`` never throws and answers within about two seconds; without a connection it is the last known
-paywall, else the first in your list. It works in observer mode too. A new design still ships in an app update; switching
-between the ones you have doesn't.
+paywall, else the first in your list, exactly as it is in your app. It works in observer mode too. Texts are changed per
+language: where a change has none in the customer's language, your own text stays. The picture of a changed paywall is
+drawn on a customer's phone, so keep anything personal out of it. A new design still ships in an app update.
 
 ### Buy
 

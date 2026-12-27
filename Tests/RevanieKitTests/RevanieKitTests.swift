@@ -279,25 +279,25 @@ extension RevanieKitTests {
         Stub.handler = { r in r.url!.path.hasSuffix("/paywall") ? (200, Data("{\"paywall\":\(pick)}".utf8), true) : (200, Data(#"{"needs":[]}"#.utf8), false) }
         let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
         await e.register(paywalls: Self.two)
-        #expect(await e.paywall() == "mosaic")
+        #expect(await e.paywall().version == "mosaic")
         pick = #""film""#
-        #expect(await e.paywall() == "mosaic")
+        #expect(await e.paywall().version == "mosaic")
 
         // next launch, no network: the last answer; for someone else, the app's first
         Stub.handler = { _ in throw URLError(.notConnectedToInternet) }
         let again = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
         await again.register(paywalls: Self.two)
-        #expect(await again.paywall() == "mosaic")
+        #expect(await again.paywall().version == "mosaic")
         let bob = Engine(api: stubAPI(), appUserID: "bob", completedBy: .myApp, suite: suite)
         await bob.register(paywalls: Self.two)
-        #expect(await bob.paywall() == "film")
+        #expect(await bob.paywall().version == "film")
 
         // one this build doesn't have, and an answer nobody signed
         for answer in [(200, Data(#"{"paywall":"other"}"#.utf8), true), (200, Data(#"{"paywall":"mosaic"}"#.utf8), false)] {
             Stub.handler = { _ in answer }
             let x = Engine(api: stubAPI(), appUserID: "carol", completedBy: .myApp, suite: "revaniekit.test.\(UUID().uuidString)")
             await x.register(paywalls: Self.two)
-            #expect(await x.paywall() == "film")
+            #expect(await x.paywall().version == "film")
         }
     }
 
@@ -306,10 +306,10 @@ extension RevanieKitTests {
         let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: "revaniekit.test.\(UUID().uuidString)")
         await e.register(paywalls: Self.two)
         let t = Date()
-        #expect(await e.paywall(patience: 0.1) == "film")
+        #expect(await e.paywall(patience: 0.1).version == "film")
         #expect(Date().timeIntervalSince(t) < 0.8)
         try await Task.sleep(nanoseconds: 2_500_000_000)      // let the stub finish before the next test
-        #expect(await e.paywall() == "film")
+        #expect(await e.paywall().version == "film")
     }
 
     @Test func shownIsSentOnceAndKeptWhileOffline() async throws {
@@ -345,7 +345,7 @@ extension RevanieKitTests {
         Stub.seen = []
         Stub.handler = { r in r.url!.path.hasSuffix("/paywalls") ? (200, Data(#"{"needs":["film"]}"#.utf8), false) : (200, Data(#"{"paywall":null}"#.utf8), true) }
         let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
-        let list = [Paywall("film", name: "Film", preview: { data }), Paywall("mosaic", name: "Mosaic", preview: { Issue.record("not asked for"); return nil })]
+        let list = [Paywall("film", name: "Film", preview: { _ in data }), Paywall("mosaic", name: "Mosaic", preview: { _ in Issue.record("not asked for"); return nil })]
         await e.register(paywalls: list)
         await until { UserDefaults(suiteName: suite)?.string(forKey: "reportedPaywalls") != nil }
         let body = try #require(bodies("/film/image").first?["jpeg"] as? String)
@@ -358,5 +358,34 @@ extension RevanieKitTests {
         _ = await e.paywall()
         try await Task.sleep(nanoseconds: 200_000_000)
         #expect(!Stub.seen.contains { $0.url!.path.hasSuffix("/paywalls") })
+    }
+
+    @Test func changesMadeInRevanieReachThePaywall() async throws {
+        let suite = "revaniekit.test.\(UUID().uuidString)"
+        let film = Paywall("film", name: "Film", texts: [.init("title", name: "Title", value: "Sleep deeper"), .init("button", name: "Button", value: "Try free")],
+                           plans: .init(["y", "m"], front: "y", all: ["y", "m", "w"]))
+        Stub.seen = []
+        Stub.handler = { r in r.url!.path.hasSuffix("/paywall")
+            ? (200, Data(#"{"paywall":"film","version":"film~1a2b","texts":{"title":"Sleep well tonight","other":"x"},"plans":["w","y","zz"],"front":"w","picture":true}"#.utf8), true)
+            : (200, Data(#"{"needs":[]}"#.utf8), false) }
+        let e = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await e.register(paywalls: [film])
+        let c = await e.paywall()
+        #expect(c.id == "film" && c.version == "film~1a2b")
+        #expect(c.text("title") == "Sleep well tonight" && c.text("button") == "Try free" && c.text("other") == "")
+        #expect(c.plans == ["w", "y"] && c.frontPlan == "w")            // "zz" isn't one of this build's
+        await e.shown(c.version, at: Date())
+        let sent = bodies("/paywall").first { $0["shown"] != nil }
+        #expect(sent?["shown"] as? String == "film~1a2b")
+        #expect(((sent?["known"] as? [String: Any])?["film"] as? [String: Any])?["texts"] as? [String] == ["title", "button"])
+
+        // offline: the same changes; a build without anything to change shows its own
+        Stub.handler = { _ in throw URLError(.notConnectedToInternet) }
+        let again = Engine(api: stubAPI(), appUserID: "alice", completedBy: .myApp, suite: suite)
+        await again.register(paywalls: [film])
+        #expect(await again.paywall() == c)
+        let bare = Engine(api: stubAPI(), appUserID: "bob", completedBy: .myApp, suite: suite)
+        await bare.register(paywalls: [film])
+        #expect(await bare.paywall() == film.original)
     }
 }

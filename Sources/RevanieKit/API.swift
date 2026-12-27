@@ -57,9 +57,18 @@ struct API: Sendable {
     }
 
     /// The paywalls this build has; the answer names the ones Revanie has no picture of.
-    func registerPaywalls(_ paywalls: [Paywall]) async throws -> [String] {
+    func registerPaywalls(_ paywalls: [Paywall], language: String) async throws -> [String] {
         struct Out: Decodable { let needs: [String] }
-        let (data, _) = try await raw("PUT", "sdk/v1/paywalls", body: ["paywalls": paywalls.map { ["id": $0.id, "name": $0.name] }], nonce: nil)
+        let list = paywalls.map { p -> [String: Any] in
+            var o: [String: Any] = ["id": p.id, "name": p.name, "texts": p.texts.map { ["key": $0.key, "name": $0.name, "value": $0.value] }]
+            if let l = p.plans {
+                var plans: [String: Any] = ["shown": l.shown, "all": l.all]
+                if let front = l.front { plans["front"] = front }
+                o["plans"] = plans
+            }
+            return o
+        }
+        let (data, _) = try await raw("PUT", "sdk/v1/paywalls", body: ["language": language, "paywalls": list], nonce: nil)
         return try JSONDecoder().decode(Out.self, from: data).needs
     }
 
@@ -67,12 +76,14 @@ struct API: Sendable {
         _ = try await raw("PUT", "sdk/v1/paywalls/\(escape(paywall))/image", body: ["jpeg": jpeg.base64EncodedString()], nonce: nil)
     }
 
-    /// Which paywall this customer should see (nil: the app's own first one); with `shown`, also that one was on screen `ago` ms ago.
-    func paywall(for appUserID: String, known: [String], shown: String? = nil, ago: Int = 0) async throws -> String? {
-        var body: [String: Any] = ["known": known]
+    /// Which paywall this customer should see (`paywall` nil: the app's own first one), and what is changed in it; with
+    /// `shown`, also that this version was on screen `ago` ms ago.
+    func paywall(for appUserID: String, known: [Paywall], language: String, shown: String? = nil, ago: Int = 0) async throws -> PaywallAnswer {
+        var has: [String: Any] = [:]
+        for p in known { has[p.id] = ["texts": p.texts.map(\.key), "plans": p.plans?.all ?? []] }
+        var body: [String: Any] = ["known": has, "language": language]
         if let shown { body["shown"] = shown; body["ago"] = ago }
-        let answer: PaywallAnswer = try await signedCall("POST", "sdk/v1/customers/\(escape(appUserID))/paywall", body: body)
-        return answer.paywall
+        return try await signedCall("POST", "sdk/v1/customers/\(escape(appUserID))/paywall", body: body)
     }
 
     // MARK: -

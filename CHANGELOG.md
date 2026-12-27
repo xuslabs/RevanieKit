@@ -9,6 +9,8 @@ project uses [Semantic Versioning](https://semver.org).
 - Paywalls: `registerPaywalls(_:)` tells Revanie which paywalls your app draws, with a picture of each; `paywall()` says
   which one to show; `paywallShown(_:)` counts it. Pick the live one or test up to four in the Revanie app, no update
   needed. Works in observer mode too.
+- Paywalls can be changed from Revanie: declare the texts and plans that may change, and `paywall()` returns them with
+  the changes made there. Your original stays, to go back to or to test against.
 
 ### Changed
 - The privacy manifest now lists Product Interaction (which of your paywalls a customer saw). If you use paywalls, add it
