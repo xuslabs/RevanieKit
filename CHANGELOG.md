@@ -3,7 +3,7 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
-## [0.2.1] — Unreleased
+## [0.2.1] — 2026-12-27
 
 ### Added
 - Paywalls in several places of one app: give a paywall its `place` and ask `paywall(at:)`. Each place has its own live
