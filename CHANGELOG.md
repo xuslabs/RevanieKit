@@ -3,6 +3,12 @@
 All notable changes to RevanieKit. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org).
 
+## [0.2.3] — Unreleased
+
+### Changed
+- Installs from TestFlight, App Review and Xcode tell Revanie so, and are left out of your downloads. Nothing to change
+  in your app.
+
 ## [0.2.2] — 2026-12-28
 
 ### Added

@@ -109,6 +109,7 @@ struct API: Sendable {
         r.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("RevanieKit/\(Revanie.version)", forHTTPHeaderField: "X-Revanie-SDK")
+        if Self.isTestInstall { r.setValue("test", forHTTPHeaderField: "X-Revanie-Install") }
         if let nonce { r.setValue(nonce, forHTTPHeaderField: "x-revanie-nonce") }
         if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let data: Data, resp: URLResponse
@@ -120,6 +121,17 @@ struct API: Sendable {
         }
         return (data, http)
     }
+
+    /// Not from the App Store: TestFlight, App Review, Xcode or the simulator. Revanie leaves these out of downloads.
+    static let isTestInstall: Bool = {
+        #if DEBUG || targetEnvironment(simulator)
+        return true
+        #else
+        return isSandboxReceipt(Bundle.main.appStoreReceiptURL)
+        #endif
+    }()
+    /// Apple names the receipt of an install outside the App Store `sandboxReceipt`; an App Store one is `receipt`.
+    static func isSandboxReceipt(_ url: URL?) -> Bool { url?.lastPathComponent == "sandboxReceipt" }
 
     static func nonce() -> String {
         var bytes = [UInt8](repeating: 0, count: 18)

@@ -443,3 +443,9 @@ extension RevanieKitTests {
         #expect(bodies("/paywalls").compactMap { $0["language"] as? String } == ["tr", "en"])
     }
 }
+
+@Test func onlyInstallsOutsideTheAppStoreAreTests() {
+    #expect(API.isSandboxReceipt(URL(fileURLWithPath: "/App/StoreKit/sandboxReceipt")))
+    #expect(!API.isSandboxReceipt(URL(fileURLWithPath: "/App/StoreKit/receipt")))
+    #expect(!API.isSandboxReceipt(nil))
+}
